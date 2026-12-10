@@ -97,6 +97,20 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
     const cyanMat = new THREE.MeshStandardMaterial({ color: 0xc9f5ff, emissive: 0x54d9ff, emissiveIntensity: 1.8, metalness: 0.25, roughness: 0.12, transparent: false, opacity: 1, depthTest: true, depthWrite: true, side: THREE.FrontSide });
     const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff8fcf, emissive: 0xff3f9f, emissiveIntensity: 1.2, metalness: 0.1, roughness: 0.25, transparent: false, opacity: 1, depthTest: true, depthWrite: true, side: THREE.FrontSide });
 
+    // Face decals must ignore depth so they never sink into the curved
+    // visor — but they MUST use their own materials. The old code set
+    // depthTest=false on the SHARED cyan/white/pink mats, which also
+    // disabled depth testing for the rear glowing cores, the chest core,
+    // the arm/leg rings and the antenna tip, so back-side hardware shone
+    // straight through the opaque torso and head. These clones confine
+    // the see-through behaviour to the decals themselves.
+    const eyeMat = cyanMat.clone();
+    eyeMat.depthTest = false;
+    const cheekMat = pinkMat.clone();
+    cheekMat.depthTest = false;
+    const mouthMat = whiteMat.clone();
+    mouthMat.depthTest = false;
+
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.72, 0.72, 10, 32), torsoMat);
     torso.scale.set(0.98, 1.02, 0.96);
     torso.position.y = 0.02;
@@ -456,42 +470,45 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
     faceInner.position.set(0, -0.01, 0.82);
     head.add(faceInner);
 
+    // All face decals live in one group so the animate loop can hide the
+    // whole face when the camera is behind the head. The decals ignore
+    // depth, so without this the eyes/cheeks/mouth would draw on top of
+    // the skull from the back after a drag rotation.
+    const faceGroup = new THREE.Group();
+    head.add(faceGroup);
+
     const eyeGeo = new THREE.CircleGeometry(0.125, 48);
-    const eyeL = new THREE.Mesh(eyeGeo, cyanMat);
-    const eyeR = new THREE.Mesh(eyeGeo, cyanMat);
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
     // Facial pixels must win the depth test against the curved visor. Without
     // this, small head rotations can make the lower half of a circular eye
-    // disappear inside the display shell.
+    // disappear inside the display shell. eyeMat is a dedicated clone (see
+    // above), so this never touches the shared cyan parts.
     eyeL.renderOrder = 20;
     eyeR.renderOrder = 20;
-    eyeL.material.depthTest = false;
-    eyeR.material.depthTest = false;
     eyeLRef.current = eyeL;
     eyeRRef.current = eyeR;
     eyeL.position.set(-0.27, 0.04, 0.958);
     eyeR.position.set(0.27, 0.04, 0.958);
-    head.add(eyeL, eyeR);
+    faceGroup.add(eyeL, eyeR);
 
     // The lower display curves away quickly, so the cheeks are brought inward
     // and placed directly on that surface rather than at the visor edge.
     const cheekGeo = new THREE.CircleGeometry(0.072, 40);
-    const cheekL = new THREE.Mesh(cheekGeo, pinkMat);
-    const cheekR = new THREE.Mesh(cheekGeo, pinkMat);
+    const cheekL = new THREE.Mesh(cheekGeo, cheekMat);
+    const cheekR = new THREE.Mesh(cheekGeo, cheekMat);
     cheekL.renderOrder = 20;
     cheekR.renderOrder = 20;
-    cheekL.material.depthTest = false;
-    cheekR.material.depthTest = false;
     cheekL.position.set(-0.34, -0.16, 0.948);
     cheekR.position.set(0.34, -0.16, 0.948);
-    head.add(cheekL, cheekR);
+    faceGroup.add(cheekL, cheekR);
 
     // Ultra-thin mouth glyph: no raised block and much closer to the display.
-    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.026), whiteMat);
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.026), mouthMat);
     mouthRef.current = mouth;
     mouth.renderOrder = 21;
-    mouth.material.depthTest = false;
     mouth.position.set(0, -0.28, 0.922);
-    head.add(mouth);
+    faceGroup.add(mouth);
 
     const earGeo = new THREE.SphereGeometry(0.27, 20, 14);
     const earL = new THREE.Mesh(earGeo, trimMat);
@@ -766,6 +783,10 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
       head.updateWorldMatrix(true, false);
       const headCameraLocal = head.worldToLocal(cameraWorld.clone());
       rearHead.visible = headCameraLocal.z < -0.12;
+      // Face decals ignore depth, so they are only valid from the front
+      // half — hide them with the mirror threshold of the rear rule, or
+      // the face would show through the skull from behind.
+      faceGroup.visible = headCameraLocal.z >= -0.12;
 
       renderer.render(scene, camera);
       animationId = requestAnimationFrame(animate);
