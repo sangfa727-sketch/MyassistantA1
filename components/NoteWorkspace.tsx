@@ -75,7 +75,15 @@ function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 }
 
-export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: string }) {
+export type NoteTopBarActions = { newNote: () => void; openSettings: () => void };
+
+export default function NoteWorkspace({
+  memorySummary = "",
+  onRegisterActions,
+}: {
+  memorySummary?: string;
+  onRegisterActions?: (actions: NoteTopBarActions) => void;
+}) {
   const [ready, setReady] = useState(false);
   const [notes, setNotes] = useState<Note[]>([]);
   const [categories, setCategories] = useState<NoteCategory[]>([]);
@@ -99,6 +107,7 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
   const [listening, setListening] = useState(false);
   const [calCursor, setCalCursor] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [notice, setNotice] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [tagsText, setTagsText] = useState("");
   const [modal, setModal] = useState<
     | { kind: "prompt"; title: string; value: string; resolve: (v: string | null) => void }
@@ -569,6 +578,14 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
     if (draftRef.current) void saveNote(draftRef.current).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    onRegisterActions?.({
+      newNote: () => void createNote(),
+      openSettings: () => setSettingsOpen(true),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const draftRelated = draft ? relatedNotes(draft, notes) : [];
   const draftBacklinks = draft ? backlinksFor(draft, notes) : [];
 
@@ -576,34 +593,12 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
 
   return (
     <section className="note-page">
-      <div className="note-head">
-        <div>
-          <span className="eyebrow">A1 NOTE • SECOND BRAIN</span>
-          <h1>Note <span>မှတ်စု</span></h1>
-          <p>{online ? "Offline လည်း သုံးလို့ရပါတယ်" : "Offline mode — note တွေ ဒီ device ထဲမှာ သိမ်းနေပါတယ်"} • {activeNotes.length} notes{storageText ? ` • ${storageText}` : ""}</p>
-        </div>
-        <button className="note-new-btn" onClick={() => void createNote()}>＋ New Note</button>
-      </div>
-
       {notice && (
         <div className="note-notice" role="status">
           <span>{notice}</span>
           <button onClick={() => setNotice("")} aria-label="Dismiss">×</button>
         </div>
       )}
-
-      <div className="note-search-row">
-        <label className="note-search">
-          <span>🔎</span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Note ရှာပါ — title, စာ, tag, category…" aria-label="Search notes" />
-          {query && <button onClick={() => setQuery("")} aria-label="Clear search">×</button>}
-        </label>
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort notes">
-          <option value="updated">Recent</option>
-          <option value="created">Newest</option>
-          <option value="title">Title A–Z</option>
-        </select>
-      </div>
 
       <nav className="note-view-chips" aria-label="Note views">
         {VIEWS.map((v) => (
@@ -612,6 +607,24 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
           </button>
         ))}
       </nav>
+
+      <div className="note-search-row">
+        <label className="note-search">
+          <span>🔎</span>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Note ရှာပါ — title, စာ, tag, category…" aria-label="Search notes" />
+          {query && <button onClick={() => setQuery("")} aria-label="Clear search">×</button>}
+        </label>
+        <NoteSelect
+          ariaLabel="Sort notes"
+          value={sort}
+          onChange={(v) => setSort(v as typeof sort)}
+          options={[
+            { value: "updated", label: "Recent" },
+            { value: "created", label: "Newest" },
+            { value: "title", label: "Title A–Z" },
+          ]}
+        />
+      </div>
 
       <div className="note-category-row" aria-label="Categories">
         <button className={!categoryFilter ? "active" : ""} onClick={() => setCategoryFilter(null)}>All</button>
@@ -741,24 +754,22 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
               <button onClick={() => void exportBackup()}>Backup</button>
             </div>
           </div>
-          <input ref={importRef} type="file" hidden multiple accept=".md,.txt,.json" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ""; }} />
 
           {selectMode && selectedIds.size > 0 && (
             <div className="note-bulk-bar">
               <span>{selectedIds.size} ရွေးထားသည်</span>
               <button onClick={() => void Promise.all(notes.filter((n) => selectedIds.has(n.id)).map((n) => patchNote(n, { archivedAt: Date.now() })))}>Archive</button>
               <button onClick={() => void Promise.all(notes.filter((n) => selectedIds.has(n.id)).map((n) => patchNote(n, { trashedAt: Date.now() })))}>Trash</button>
-              <select
-                defaultValue=""
-                aria-label="Move selected to category"
-                onChange={(e) => {
-                  if (!e.target.value) return;
-                  void Promise.all(notes.filter((n) => selectedIds.has(n.id)).map((n) => patchNote(n, { categoryId: e.target.value })));
+              <NoteSelect
+                ariaLabel="Move selected to category"
+                value=""
+                placeholder="Move to…"
+                onChange={(v) => {
+                  if (!v) return;
+                  void Promise.all(notes.filter((n) => selectedIds.has(n.id)).map((n) => patchNote(n, { categoryId: v })));
                 }}
-              >
-                <option value="">Move to…</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.nameMy || c.name}</option>)}
-              </select>
+                options={categories.map((c) => ({ value: c.id, label: `${c.icon} ${c.nameMy || c.name}` }))}
+              />
             </div>
           )}
 
@@ -850,9 +861,15 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
 
             {!focusMode && (
               <div className="note-editor-meta">
-                <select value={draft.categoryId || "cat-quick"} onChange={(e) => updateDraft({ categoryId: e.target.value })} aria-label="Category">
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.parentId ? "↳ " : ""}{c.icon} {c.nameMy || c.name}</option>)}
-                </select>
+                <NoteSelect
+                  ariaLabel="Category"
+                  value={draft.categoryId || "cat-quick"}
+                  onChange={(v) => updateDraft({ categoryId: v })}
+                  options={categories.map((c) => ({
+                    value: c.id,
+                    label: `${c.parentId ? "↳ " : ""}${c.icon} ${c.nameMy || c.name}`,
+                  }))}
+                />
                 <input
                   value={tagsText}
                   onChange={(e) => { setTagsText(e.target.value); updateDraft({ tags: e.target.value.split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean).slice(0, 12) }); }}
@@ -992,6 +1009,62 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
         </div>
       )}
 
+      <input ref={importRef} type="file" hidden multiple accept=".md,.txt,.json" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ""; }} />
+
+      {settingsOpen && (
+        <div className="note-modal-backdrop" role="presentation" onClick={() => setSettingsOpen(false)}>
+          <div className="note-settings-sheet" role="dialog" aria-modal="true" aria-label="Note settings" onClick={(e) => e.stopPropagation()}>
+            <div className="note-settings-head">
+              <div>
+                <strong>📝 Note Settings</strong>
+                <small>
+                  {activeNotes.length} notes{storageText ? ` • ${storageText}` : ""} •{" "}
+                  {online ? "Offline လည်း သုံးလို့ရပါတယ်" : "Offline mode"}
+                </small>
+              </div>
+              <button onClick={() => setSettingsOpen(false)} aria-label="Close note settings">×</button>
+            </div>
+
+            <div className="note-settings-section">
+              <div className="note-settings-section-head">
+                <strong>Categories</strong>
+                <button onClick={() => void addCategory()}>＋ Category</button>
+              </div>
+              {categories.filter((c) => !c.parentId).map((c) => (
+                <div key={c.id}>
+                  <div className="note-settings-row">
+                    <i style={{ background: c.color }} />
+                    <span>{c.icon} {c.nameMy || c.name}</span>
+                    <small>{notes.filter((n) => n.categoryId === c.id && !n.trashedAt).length}</small>
+                    <button onClick={() => void addCategory(c.id)}>＋ Sub</button>
+                    <button onClick={() => void renameCategory(c)}>Rename</button>
+                    <button className="danger" onClick={() => void removeCategory(c)}>Delete</button>
+                  </div>
+                  {categories.filter((sub) => sub.parentId === c.id).map((sub) => (
+                    <div key={sub.id} className="note-settings-row sub">
+                      <i style={{ background: sub.color }} />
+                      <span>↳ {sub.icon} {sub.nameMy || sub.name}</span>
+                      <small>{notes.filter((n) => n.categoryId === sub.id && !n.trashedAt).length}</small>
+                      <button onClick={() => void renameCategory(sub)}>Rename</button>
+                      <button className="danger" onClick={() => void removeCategory(sub)}>Delete</button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            <div className="note-settings-section">
+              <div className="note-settings-section-head"><strong>Data</strong></div>
+              <div className="note-settings-actions">
+                <button onClick={() => void exportBackup()}>⬇ Backup ထုတ်မယ်</button>
+                <button onClick={() => importRef.current?.click()}>⬆ Import / Restore</button>
+              </div>
+              <p>Note တွေက ဒီ device ထဲမှာပဲ သိမ်းထားပါတယ်။ Device ပြောင်းရင် backup file နဲ့ ရွှေ့ပါ။</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {modal && (
         <div className="note-modal-backdrop" role="presentation" onClick={() => { (modal.resolve as (v: string | boolean | null) => void)(modal.kind === "prompt" ? null : false); setModal(null); }}>
           <div className="note-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
@@ -1091,5 +1164,59 @@ function CalendarView({
         ))}
       </div>
     </div>
+  );
+}
+
+// In-app dropdown: replaces the browser-native <select> popup, which
+// renders as a huge system card on Android and breaks the design.
+function NoteSelect({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  placeholder,
+}: {
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+  ariaLabel: string;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = options.find((o) => o.value === value);
+  return (
+    <span className="note-select">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        onBlur={() => setTimeout(() => setOpen(false), 180)}
+      >
+        <span>{selected?.label || placeholder || "Select"}</span>
+        <i aria-hidden="true">▾</i>
+      </button>
+      {open && (
+        <span className="note-select-menu" role="listbox" aria-label={ariaLabel}>
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              className={option.value === value ? "active" : ""}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange(option.value);
+                setOpen(false);
+              }}
+            >
+              <span>{option.label}</span>
+              {option.value === value && <b>✓</b>}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }

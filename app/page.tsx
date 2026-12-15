@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import A1RobotWidget, { type WidgetVariant } from "../components/A1RobotWidget";
 import { clearMemory, loadMemory, memorySummary, saveMemory, type A1Memory } from "../lib/a1-memory";
-import NoteWorkspace from "../components/NoteWorkspace";
+import NoteWorkspace, { type NoteTopBarActions } from "../components/NoteWorkspace";
 
 type Message = { id:string; role:"user"|"assistant"; content:string; createdAt:number };
 type Task = { id:string; title:string; done:boolean; createdAt:number };
@@ -15,6 +15,7 @@ const suggestions=["ဒီနေ့အတွက် အလုပ်အစီအ�
 
 export default function Home(){
  const [tab,setTab]=useState<Tab>("home");
+ const [noteActions,setNoteActions]=useState<NoteTopBarActions|null>(null);
  const [messages,setMessages]=useState<Message[]>(starter),[input,setInput]=useState(""),[sessionId,setSessionId]=useState(""),[busy,setBusy]=useState(false),[listening,setListening]=useState(false),[speakingId,setSpeakingId]=useState<string|null>(null),[widgetVariant,setWidgetVariant]=useState<WidgetVariant>("robot"),[dark,setDark]=useState(true),[uiMode,setUiMode]=useState<UiMode>("current"),[a1Visible,setA1Visible]=useState(false);
  const [tasks,setTasks]=useState<Task[]>([]);
  const [a1SettingsOpen,setA1SettingsOpen]=useState(false);
@@ -99,14 +100,23 @@ export default function Home(){
  return <main className="app-shell">
   <header className="topbar">
    <button className="brand brand-button" onClick={()=>setTab("home")} aria-label="A1 Home"><div className="avatar">A1</div><div><strong>My Assistant A1</strong><span><i/> Online assistant</span></div></button>
-   <button className="icon-btn" onClick={()=>setTab("me")} aria-label="Settings">⚙</button>
+   <div className="topbar-tools">
+   {tab==="notes"&&<>
+    <button className="topbar-primary" onClick={()=>noteActions?.newNote()} aria-label="New note">＋ Note</button>
+    <button className="icon-btn" onClick={()=>noteActions?.openSettings()} aria-label="Note settings">⚙</button>
+   </>}
+   {tab==="a1"&&<button className="icon-btn" onClick={()=>setA1SettingsOpen(true)} aria-label="A1 settings">⚙</button>}
+   {tab==="chat"&&<button className="topbar-ghost" onClick={clearChat}>Clear</button>}
+   {tab==="tasks"&&<button className="topbar-primary" onClick={()=>addTask()}>＋ Task</button>}
+   {tab==="home"&&<button className="icon-btn" onClick={()=>setDark(v=>!v)} aria-label="Toggle appearance">{dark?"☀":"☾"}</button>}
+  </div>
   </header>
 
   {tab==="home"&&<section className="home-page">
    <div className="home-greeting"><span className="eyebrow">PERSONAL AI ASSISTANT</span><h1>မင်္ဂလာပါ 👋<br/><em>ဒီနေ့ ဘာလုပ်ပေးရမလဲ?</em></h1><p>A1 ကို ရိုးရိုးရှင်းရှင်း ပြောလိုက်ပါ။</p></div>
    <div className="home-companion-card"><div className="home-companion-copy"><span className="eyebrow">YOUR AI COMPANION</span><h2>A1 နဲ့အလုပ်စမယ်</h2><p>A1 ရဲ့ ကိုယ်ပိုင် companion page ကို သီးသန့်ဖွင့်ပြီး စကားပြော၊ ထိတွေ့၊ လှည့်ကြည့်နိုင်ပါတယ်။</p><div className="home-companion-actions"><button onClick={()=>setTab("a1")}>🤖 Open A1</button><button onClick={()=>setA1SettingsOpen(true)}>⚙ A1 Settings</button></div></div></div>
    <div className="section-heading"><h2>Quick actions</h2><span>အမြန်စတင်ရန်</span></div>
-   <button className="note-action-card" onClick={()=>setTab("notes")}><span className="note-action-icon">📝</span><span><strong>Note — မှတ်စု</strong><small>Manual ရေးမှတ်နိုင် • Offline သုံးနိုင် • 12-5= လို ချက်ချင်းတွက်ပေး • Category / Tag ခွဲနိုင် • A1 အကူအညီနဲ့လည်း ရေးနိုင်</small></span><b>›</b></button>
+   <button className="note-action-card" onClick={()=>setTab("notes")}><span className="note-action-icon">📝</span><span><strong>Note — မှတ်စု</strong><small>Offline ရေးမှတ်နိုင် • ချက်ချင်းတွက်ပေး • Category ခွဲနိုင် • A1 အကူအညီရ</small></span><b>›</b></button>
    <div className="section-heading recent-heading"><h2>Recent</h2><span>{`${messages.length-1} messages`}</span></div>
    <div className="recent-list">{messages.filter(m=>m.id!=="welcome").slice(-3).reverse().map(m=><button key={m.id} onClick={focusAssistant}><span>◦</span><div><strong>{m.content.slice(0,48)}{m.content.length>48?"…":""}</strong><small>A1 conversation</small></div><b>›</b></button>)}{messages.length<=1&&<div className="empty-state">သင်စကားပြောပြီးတဲ့ conversation တွေ ဒီနေရာမှာ ပေါ်လာပါမယ်။</div>}</div>
   </section>}
@@ -126,7 +136,7 @@ export default function Home(){
    <div className="messages">{messages.map(m=><article key={m.id} className={m.role==="user"?"message user":"message"}><div className="bubble">{m.content}</div>{m.role==="assistant"&&m.id!=="welcome"&&<div className="message-actions"><button className="speak-btn" onClick={()=>speak(m.id,m.content)}>{speakingId===m.id?"◼ Stop":"🔊 နားထောင်"}</button><button className="speak-btn" onClick={()=>saveAssistantTask(m.content)}>＋ Task ထဲသိမ်း</button></div>}</article>)}{busy&&<article className="message"><div className="bubble typing"><span/><span/><span/></div></article>}<div ref={bottomRef}/></div>
   </section>}
 
-  {tab==="notes"&&<NoteWorkspace memorySummary={memorySummary(memory)}/>}
+  {tab==="notes"&&<NoteWorkspace memorySummary={memorySummary(memory)} onRegisterActions={setNoteActions}/>}
 
   {tab==="tasks"&&<section className="simple-page"><div className="page-intro"><span className="eyebrow">PERSONAL WORKSPACE</span><h1>Tasks</h1><p>A1 နဲ့အတူ လုပ်စရာတွေကို ရိုးရှင်းစွာ စီမံပါ။</p></div><div className="task-actions"><button className="primary-action" onClick={()=>addTask()}>＋ Add task</button><button className="secondary-action" onClick={planTasks} disabled={busy}>✦ AI နဲ့ Task ခွဲမယ်</button></div><div className="task-list">{tasks.length?tasks.map(t=><div className={t.done?"task-row done":"task-row"} key={t.id}><button className="task-toggle" onClick={()=>toggleTask(t.id)} aria-label={t.done?"Mark incomplete":"Mark complete"}>{t.done?"✓":"○"}</button><strong>{t.title}</strong><button className="task-delete" onClick={()=>deleteTask(t.id)} aria-label="Delete task">×</button></div>):<div className="empty-card">ဒီနေ့လုပ်စရာတွေကို ထည့်လိုက်ပါ။</div>}</div></section>}
 
