@@ -932,3 +932,51 @@ html[data-theme="light"] .note-calc-chip{color:#15803d}
 .note-modal>div{display:flex;gap:8px;justify-content:flex-end}
 .note-modal>div button{border:1px solid var(--line);background:var(--surface-2);color:var(--text);border-radius:11px;padding:10px 14px;font-size:12.5px;font-weight:750;cursor:pointer}
 .note-modal>div button.primary{border:0;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
+
+/* Contextual top bar + note settings + custom dropdown (2026-12-16 round 2) */
+.topbar-tools{display:flex;align-items:center;gap:7px}
+.topbar-primary{border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(91,108,255,.28)}
+.topbar-ghost{border:1px solid var(--line);border-radius:999px;padding:8px 13px;background:var(--panel);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
+/* Companion card is always dark: force light text in both themes */
+.home-companion-copy h2{color:#fff}
+.home-companion-copy p{color:rgba(226,232,255,.78)}
+.home-companion-copy .eyebrow{color:#9db4ff}
+.home-companion-actions button{color:#eef1ff;border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.08)}
+.home-companion-actions button:first-child{color:#fff}
+.note-page{padding-top:10px}
+.note-view-chips{margin-top:2px}
+/* Custom dropdown */
+.note-select{position:relative;display:inline-flex;flex:none}
+.note-select>button{display:inline-flex;align-items:center;gap:6px;max-width:180px;border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--panel);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
+.note-select>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-select>button i{font-style:normal;color:var(--muted);font-size:10px}
+.note-select-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:60;display:grid;min-width:190px;max-height:300px;overflow:auto;padding:5px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 18px 44px rgba(0,0,0,.28)}
+.note-select-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;border-radius:11px;padding:9px 11px;background:transparent;color:var(--text);font-size:13px;text-align:left;cursor:pointer}
+.note-select-menu button:hover{background:rgba(127,140,255,.12)}
+.note-select-menu button.active{background:rgba(127,140,255,.16);font-weight:800}
+.note-select-menu button b{color:var(--accent)}
+.note-search-row .note-select-menu{left:auto;right:0}
+.note-editor-meta{flex-wrap:wrap}
+.note-editor-meta .note-select>button{max-width:170px}
+.note-color-row{display:inline-flex;gap:5px;align-items:center}
+/* Note settings sheet */
+.note-settings-sheet{width:min(560px,100%);max-height:min(82dvh,760px);overflow:auto;border:1px solid var(--line);border-radius:24px;background:var(--surface);padding:16px;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+.note-settings-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.note-settings-head strong{display:block;font-size:16px}
+.note-settings-head small{color:var(--muted);font-size:11px}
+.note-settings-head>button{width:34px;height:34px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--text);font-size:16px;cursor:pointer}
+.note-settings-section{border-top:1px solid var(--line);padding:12px 0 4px}
+.note-settings-section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.note-settings-section-head strong{font-size:13px}
+.note-settings-section-head button,.note-settings-actions button{border:1px solid var(--line);border-radius:999px;padding:7px 11px;background:var(--panel);color:var(--text);font-size:11px;font-weight:700;cursor:pointer}
+.note-settings-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid var(--line)}
+.note-settings-row.sub{padding-left:22px}
+.note-settings-row i{width:10px;height:10px;border-radius:50%;flex:none}
+.note-settings-row span{flex:1;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-settings-row small{color:var(--muted);font-size:11px}
+.note-settings-row button{border:0;border-radius:999px;padding:6px 9px;background:rgba(127,140,255,.12);color:var(--text);font-size:11px;font-weight:700;cursor:pointer}
+.note-settings-row button.danger{background:rgba(255,90,90,.13);color:#ff7b7b}
+.note-settings-actions{display:flex;gap:8px;flex-wrap:wrap}
+.note-settings-section p{color:var(--muted);font-size:11px;line-height:1.6}
+/* Compact AI bar */
+.note-ai-bar button{padding:7px 11px;font-size:11px}
