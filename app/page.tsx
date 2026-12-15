@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import A1RobotWidget, { type WidgetVariant } from "../components/A1RobotWidget";
 import { clearMemory, loadMemory, memorySummary, saveMemory, type A1Memory } from "../lib/a1-memory";
+import NoteWorkspace from "../components/NoteWorkspace";
 
 type Message = { id:string; role:"user"|"assistant"; content:string; createdAt:number };
 type Task = { id:string; title:string; done:boolean; createdAt:number };
-type Tab = "home" | "a1" | "chat" | "tasks" | "me";
+type Tab = "home" | "a1" | "chat" | "notes" | "tasks" | "me";
 type UiMode = "current" | "glass";
 
 const starter:Message[]=[{id:"welcome",role:"assistant",content:"မင်္ဂလာပါ 👋 ကျွန်တော် A1 ပါ။ မေးခွန်းဖြေခြင်း၊ စာရေးခြင်း၊ ဘာသာပြန်ခြင်း၊ အစီအစဉ်ဆွဲခြင်း၊ coding နဲ့ နေ့စဉ်လုပ်ငန်းတွေမှာ ကူညီပေးနိုင်ပါတယ်။ ဘာလုပ်ပေးရမလဲ?",createdAt:Date.now()}];
@@ -103,15 +104,15 @@ export default function Home(){
 
   {tab==="home"&&<section className="home-page">
    <div className="home-greeting"><span className="eyebrow">PERSONAL AI ASSISTANT</span><h1>မင်္ဂလာပါ 👋<br/><em>ဒီနေ့ ဘာလုပ်ပေးရမလဲ?</em></h1><p>A1 ကို ရိုးရိုးရှင်းရှင်း ပြောလိုက်ပါ။</p></div>
-   <div className="home-companion-card"><div className="home-companion-copy"><span className="eyebrow">YOUR AI COMPANION</span><h2>A1 နဲ့ အတူတူနေပါ</h2><p>A1 ရဲ့ ကိုယ်ပိုင် companion page ကို သီးသန့်ဖွင့်ပြီး စကားပြော၊ ထိတွေ့၊ လှည့်ကြည့်နိုင်ပါတယ်။</p><div className="home-companion-actions"><button onClick={()=>setTab("a1")}>🤖 Open A1</button><button onClick={()=>setA1SettingsOpen(true)}>⚙ A1 Settings</button></div></div></div>
+   <div className="home-companion-card"><div className="home-companion-copy"><span className="eyebrow">YOUR AI COMPANION</span><h2>A1 နဲ့အလုပ်စမယ်</h2><p>A1 ရဲ့ ကိုယ်ပိုင် companion page ကို သီးသန့်ဖွင့်ပြီး စကားပြော၊ ထိတွေ့၊ လှည့်ကြည့်နိုင်ပါတယ်။</p><div className="home-companion-actions"><button onClick={()=>setTab("a1")}>🤖 Open A1</button><button onClick={()=>setA1SettingsOpen(true)}>⚙ A1 Settings</button></div></div></div>
    <div className="section-heading"><h2>Quick actions</h2><span>အမြန်စတင်ရန်</span></div>
-   <div className="action-grid">{[["✍️","Write","စာရေးခြင်း"],["🌐","Translate","ဘာသာပြန်"],["💡","Ideas","အကြံဉာဏ်"],["📚","Learn","လေ့လာခြင်း"],["💻","Code","Coding"],["📊","Plan","စီမံကိန်း"]].map(([icon,title,sub])=><button className="action-card" key={title} onClick={()=>sendMessage(title==="Write"?"စာတစ်ပုဒ်ရေးပေးပါ":title==="Translate"?"ဒီစာကို ဘာသာပြန်ပေးပါ":title==="Ideas"?"business idea ၅ ခု ပေးပါ":title==="Learn"?"ဒီအကြောင်းကို ရှင်းပြပေးပါ":title==="Code"?"ဒီ code ကို စစ်ပေးပါ":"ဒီအတွက် အစီအစဉ်ဆွဲပေးပါ")}><b>{icon}</b><strong>{title}</strong><span>{sub}</span></button>)}</div>
+   <button className="note-action-card" onClick={()=>setTab("notes")}><span className="note-action-icon">📝</span><span><strong>Note — မှတ်စု</strong><small>Manual ရေးမှတ်နိုင် • Offline သုံးနိုင် • 12-5= လို ချက်ချင်းတွက်ပေး • Category / Tag ခွဲနိုင် • A1 အကူအညီနဲ့လည်း ရေးနိုင်</small></span><b>›</b></button>
    <div className="section-heading recent-heading"><h2>Recent</h2><span>{`${messages.length-1} messages`}</span></div>
    <div className="recent-list">{messages.filter(m=>m.id!=="welcome").slice(-3).reverse().map(m=><button key={m.id} onClick={focusAssistant}><span>◦</span><div><strong>{m.content.slice(0,48)}{m.content.length>48?"…":""}</strong><small>A1 conversation</small></div><b>›</b></button>)}{messages.length<=1&&<div className="empty-state">သင်စကားပြောပြီးတဲ့ conversation တွေ ဒီနေရာမှာ ပေါ်လာပါမယ်။</div>}</div>
   </section>}
 
   {tab==="a1"&&<section className="a1-page">
-   <div className="a1-page-intro"><span className="eyebrow">MYASSISTANTA1 COMPANION</span><h1>A1 နဲ့ အတူတူနေပါ</h1><p>ဒီစာမျက်နှာက A1 ရဲ့ ကိုယ်ပိုင်နေရာပါ။ A1 ကို လှည့်ကြည့်၊ ထိတွေ့ပြီး စကားပြောနိုင်ပါတယ်။</p></div>
+   <div className="a1-page-intro"><span className="eyebrow">MYASSISTANTA1 COMPANION</span><h1>A1 နဲ့အလုပ်စမယ်</h1><p>ဒီစာမျက်နှာက A1 ရဲ့ ကိုယ်ပိုင်နေရာပါ။ A1 ကို လှည့်ကြည့်၊ ထိတွေ့ပြီး စကားပြောနိုင်ပါတယ်။</p></div>
    <div className="a1-dedicated-stage">
     <div className="a1-dedicated-stage-head"><div><span className="eyebrow">A1 COMPANION</span><h2>Your AI companion</h2></div><button onClick={()=>setA1SettingsOpen(true)}>⚙ Settings</button></div>
     <div className="a1-dedicated-robot"><A1RobotWidget embedded state={busy?"thinking":listening?"listening":speakingId?"speaking":"idle"} variant={widgetVariant} onVariantChange={v=>{setWidgetVariant(v);localStorage.setItem("a1-widget-variant",v)}} onOpen={focusAssistant} onVoice={startVoice} onSettings={()=>setA1SettingsOpen(true)}/></div>
@@ -125,6 +126,8 @@ export default function Home(){
    <div className="messages">{messages.map(m=><article key={m.id} className={m.role==="user"?"message user":"message"}><div className="bubble">{m.content}</div>{m.role==="assistant"&&m.id!=="welcome"&&<div className="message-actions"><button className="speak-btn" onClick={()=>speak(m.id,m.content)}>{speakingId===m.id?"◼ Stop":"🔊 နားထောင်"}</button><button className="speak-btn" onClick={()=>saveAssistantTask(m.content)}>＋ Task ထဲသိမ်း</button></div>}</article>)}{busy&&<article className="message"><div className="bubble typing"><span/><span/><span/></div></article>}<div ref={bottomRef}/></div>
   </section>}
 
+  {tab==="notes"&&<NoteWorkspace memorySummary={memorySummary(memory)}/>}
+
   {tab==="tasks"&&<section className="simple-page"><div className="page-intro"><span className="eyebrow">PERSONAL WORKSPACE</span><h1>Tasks</h1><p>A1 နဲ့အတူ လုပ်စရာတွေကို ရိုးရှင်းစွာ စီမံပါ။</p></div><div className="task-actions"><button className="primary-action" onClick={()=>addTask()}>＋ Add task</button><button className="secondary-action" onClick={planTasks} disabled={busy}>✦ AI နဲ့ Task ခွဲမယ်</button></div><div className="task-list">{tasks.length?tasks.map(t=><div className={t.done?"task-row done":"task-row"} key={t.id}><button className="task-toggle" onClick={()=>toggleTask(t.id)} aria-label={t.done?"Mark incomplete":"Mark complete"}>{t.done?"✓":"○"}</button><strong>{t.title}</strong><button className="task-delete" onClick={()=>deleteTask(t.id)} aria-label="Delete task">×</button></div>):<div className="empty-card">ဒီနေ့လုပ်စရာတွေကို ထည့်လိုက်ပါ။</div>}</div></section>}
 
   {tab==="me"&&<section className="simple-page"><div className="profile-card"><div className="profile-avatar">A1</div><div><span className="eyebrow">YOUR ASSISTANT</span><h1>My Assistant A1</h1><p>Personal • Private • Helpful</p></div></div><div className="settings-card"><button onClick={()=>setA1SettingsOpen(true)}><span>🤖</span><div><strong>A1 Companion</strong><small>Visible in the app • tap to customize</small></div><b>SET</b></button><button onClick={()=>setDark(v=>!v)}><span>◐</span><div><strong>Appearance</strong><small>{dark?"Dark premium":"Light clean"}</small></div><b>{dark?"ON":"OFF"}</b></button><button onClick={()=>setUiMode(v=>v==="current"?"glass":"current")}><span>◈</span><div><strong>UI Mode</strong><small>{uiMode==="glass"?"Glassmorphism":"Current UI"}</small></div><b>{uiMode==="glass"?"GLASS":"CURRENT"}</b></button><button onClick={()=>setWidgetVariant(v=>{const n=v==="robot"?"glass":"robot";localStorage.setItem("a1-widget-variant",n);return n})}><span>◇</span><div><strong>Assistant style</strong><small>{widgetVariant==="robot"?"Cute Robot":"Glassmorphism"}</small></div><b>›</b></button><button onClick={()=>{const name=prompt("A1 က သင့်ကို ဘယ်လိုခေါ်ရမလဲ?",memory.userName||"");if(name!==null)updateMemory({userName:name.trim().slice(0,80)||undefined})}}><span>◎</span><div><strong>Your name</strong><small>{memory.userName||"Not set"}</small></div><b>›</b></button><button onClick={()=>updateMemory({responseStyle:memory.responseStyle==="detailed"?"concise":"detailed"})}><span>≡</span><div><strong>Response style</strong><small>{memory.responseStyle==="detailed"?"Detailed":"Concise"}</small></div><b>›</b></button><button onClick={clearAllMemory}><span>⌫</span><div><strong>Clear A1 memory</strong><small>Remove saved preferences</small></div><b>›</b></button><button onClick={clearChat}><span>⌫</span><div><strong>Clear conversation</strong><small>Remove local chat history</small></div><b>›</b></button></div><div className="privacy-note">A1 ရဲ့ conversation history နဲ့ optional preferences တွေကို ဒီ browser ရဲ့ local storage မှာ သိမ်းထားပါတယ်။ Server ကို ပို့တဲ့ memory ကလည်း user preference အနည်းငယ်ပဲ ဖြစ်ပါတယ်။</div></section>}
@@ -137,7 +140,7 @@ export default function Home(){
   </section>
 
   <nav className="bottom-nav" aria-label="Main navigation">
-   {[["home","⌂","Home"],["a1","🤖","A1"],["chat","✦","Chat"],["tasks","✓","Tasks"],["me","•••","Me"]].map(([id,icon,label])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id as Tab)}><span>{icon}</span><small>{label}</small></button>)}
+   {[["home","⌂","Home"],["a1","🤖","A1"],["chat","✦","Chat"],["notes","📝","Note"],["tasks","✓","Tasks"],["me","•••","Me"]].map(([id,icon,label])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id as Tab)}><span>{icon}</span><small>{label}</small></button>)}
   </nav>
  </main>
 }

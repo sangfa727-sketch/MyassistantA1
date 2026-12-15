@@ -1,5 +1,5 @@
 const BASE_PATH = "/MyassistantA1";
-const CACHE_NAME = "a1-shell-v6";
+const CACHE_NAME = "a1-shell-v7";
 const APP_SHELL = [`${BASE_PATH}/`, `${BASE_PATH}/manifest.webmanifest`, `${BASE_PATH}/icon.svg`];
 
 self.addEventListener("install", (event) => {
