@@ -69,3 +69,18 @@
 - Live device test (phone + desktop) still required after deploy,
   especially: editor keyboard behaviour, Enter-to-insert-answer,
   IndexedDB persistence after refresh, attachment download.
+
+## Editor revision (user device-test feedback, 2026-12-16)
+- Replaced the markdown textarea with a block (WYSIWYG) editor: styled
+  headings/bullets/numbered lists/checklists/quotes, no visible `##`/`-`
+  symbols; templates render as fillable premium blocks. Markdown remains
+  the storage format.
+- Enter continues bullet/numbered/checklist (auto 1. 2. 3. renumbering),
+  empty item exits the list, Enter splits a block at the cursor,
+  Backspace at block start converts/merges.
+- Calculation answers update live when the expression is edited
+  (`12+3= 15` → `12+3+5= 20`); result chip + Enter inserts the answer.
+- UI: compact editor header (no overflow/wrap), always-visible sticky
+  formatting toolbar, custom-styled selects, reminder pill (native picker
+  hidden behind it), in-app modal instead of browser prompt/confirm,
+  single faint placeholder "ဒီမှာရေးလိုက်ပါ…" with no example text.

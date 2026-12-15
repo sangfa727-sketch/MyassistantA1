@@ -60,3 +60,28 @@ test("internal links, search ranking, related notes", () => {
 test("formatNumber groups thousands", () => {
   assert.equal(formatNumber(1234567.5), "1,234,567.5");
 });
+
+test("edited answered line recomputes and flags stale answer", async () => {
+  const { evaluateNoteCalculations: ev } = await import("../lib/note-core.mjs");
+  const [r] = ev("12+3+5= 15");
+  assert.equal(r.value, 20);
+  assert.equal(r.answered, true);
+  assert.equal(r.stale, true);
+  const [ok] = ev("12+3= 15");
+  assert.equal(ok.stale, false);
+  // assignment still a variable, not an answered calculation
+  const results = ev("rent = 500000\nrent*2=");
+  assert.equal(results.at(-1).value, 1000000);
+});
+
+test("blocks parse and serialize round-trip without visible symbols in model", async () => {
+  const { parseNoteBlocks, serializeNoteBlocks } = await import("../lib/note-core.mjs");
+  const md = "## လုပ်စရာများ\n- [ ] တစ်ခု\n- [x] ပြီးပြီ\n1. ပထမ\n2. ဒုတိယ\n- bullet\n\nစာပိုဒ်";
+  const blocks = parseNoteBlocks(md);
+  assert.deepEqual(blocks.map((b) => b.type), ["h2", "check", "check", "number", "number", "bullet", "p", "p"]);
+  assert.equal(blocks[1].text, "တစ်ခု");
+  assert.equal(serializeNoteBlocks(blocks), md);
+  // renumbering after inserting a numbered item
+  blocks.splice(4, 0, { id: "x", type: "number", text: "အသစ်" });
+  assert.match(serializeNoteBlocks(blocks), /1\. ပထမ\n2\. အသစ်\n3\. ဒုတိယ/);
+});

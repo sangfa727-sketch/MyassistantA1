@@ -11,7 +11,6 @@ import {
   backlinksFor,
   evaluateNoteCalculations,
   extractTasks,
-  formatNumber,
   noteTitleFromContent,
   readingMinutes,
   relatedNotes,
@@ -35,6 +34,7 @@ import {
   type NoteAttachment,
   type NoteCategory,
 } from "../lib/note-store";
+import NoteBlockEditor from "./NoteBlockEditor";
 
 type View = "home" | "all" | "favorites" | "pinned" | "tasks" | "calendar" | "archive" | "trash";
 type SaveState = "saved" | "saving" | "error";
@@ -86,7 +86,6 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
   const [sort, setSort] = useState<"updated" | "created" | "title">("updated");
   const [draft, setDraft] = useState<Note | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
-  const [preview, setPreview] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [quickText, setQuickText] = useState("");
   const [selectMode, setSelectMode] = useState(false);
@@ -101,7 +100,17 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
   const [calCursor, setCalCursor] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [notice, setNotice] = useState("");
   const [tagsText, setTagsText] = useState("");
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const [modal, setModal] = useState<
+    | { kind: "prompt"; title: string; value: string; resolve: (v: string | null) => void }
+    | { kind: "confirm"; title: string; resolve: (v: boolean) => void }
+    | null
+  >(null);
+  const askPrompt = (title: string, value = "") =>
+    new Promise<string | null>((resolve) => setModal({ kind: "prompt", title, value, resolve }));
+  const askConfirm = (title: string) =>
+    new Promise<boolean>((resolve) => setModal({ kind: "confirm", title, resolve }));
+  const insertTextRef = useRef<(text: string) => void>(() => {});
+  const reminderRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -252,9 +261,7 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
     if (open) {
       setTagsText(note.tags.join(", "));
       setDraft(note);
-      setPreview(false);
       setAttachments([]);
-      setTimeout(() => editorRef.current?.focus(), 60);
     }
     return note;
   }
@@ -264,7 +271,6 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
     if (draftRef.current && draftRef.current.id !== note.id) await persist(draftRef.current);
     setTagsText(note.tags.join(", "));
     setDraft(note);
-    setPreview(false);
     setAiResult(null);
     try {
       setAttachments(await loadAttachments(note.id));
@@ -309,69 +315,6 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
       tags: [...note.tags],
       color: note.color,
     });
-  }
-
-  // ---- Smart calculation inside the editor ----
-  const calculations = useMemo(() => (draft ? evaluateNoteCalculations(draft.content) : []), [draft?.content]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [cursorLine, setCursorLine] = useState(0);
-  const rawCursorCalc = calculations.find((c) => c.line === cursorLine) || null;
-  const cursorLineText = draft ? (draft.content.split("\n")[cursorLine] || "").trim() : "";
-  const cursorCalc = rawCursorCalc && cursorLineText.endsWith("=") ? rawCursorCalc : null;
-
-  function insertCalcAnswer() {
-    const el = editorRef.current;
-    if (!el || !draft || !cursorCalc) return;
-    const lines = draft.content.split("\n");
-    const line = lines[cursorCalc.line] || "";
-    if (/=\s*\S/.test(line) && !line.trim().endsWith("=")) return; // answer already written
-    lines[cursorCalc.line] = `${line.replace(/\s+$/, "")} ${cursorCalc.display}`;
-    updateDraft({ content: lines.join("\n") });
-  }
-
-  function onEditorKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && cursorCalc && cursorCalc.line === cursorLine) {
-      const line = (draft?.content.split("\n")[cursorLine] || "").trim();
-      if (line.endsWith("=")) {
-        e.preventDefault();
-        insertCalcAnswer();
-        // then a fresh line, cursor at its start
-        setTimeout(() => {
-          const el = editorRef.current;
-          if (!el || !draftRef.current) return;
-          const lines = draftRef.current.content.split("\n");
-          lines.splice(cursorLine + 1, 0, "");
-          updateDraft({ content: lines.join("\n") });
-          const pos = lines.slice(0, cursorLine + 1).join("\n").length + 1;
-          setTimeout(() => el.setSelectionRange(pos, pos), 30);
-        }, 30);
-      }
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      if (draftRef.current) void persist(draftRef.current);
-    }
-  }
-
-  function wrapSelection(before: string, after = before, linePrefix = "") {
-    const el = editorRef.current;
-    if (!el || !draft) return;
-    const { selectionStart: start, selectionEnd: end, value } = el;
-    let next: string;
-    let cursor: number;
-    if (linePrefix) {
-      const lineStart = value.lastIndexOf("\n", start - 1) + 1;
-      next = value.slice(0, lineStart) + linePrefix + value.slice(lineStart);
-      cursor = end + linePrefix.length;
-    } else {
-      const selected = value.slice(start, end) || "text";
-      next = value.slice(0, start) + before + selected + after + value.slice(end);
-      cursor = start + before.length + selected.length + after.length;
-    }
-    updateDraft({ content: next });
-    setTimeout(() => {
-      el.focus();
-      el.setSelectionRange(cursor, cursor);
-    }, 30);
   }
 
   // ---- Attachments ----
@@ -493,9 +436,7 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
     r.onresult = (e: any) => {
       let text = "";
       for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0].transcript;
-      if (text && draftRef.current) {
-        updateDraft({ content: `${draftRef.current.content}${draftRef.current.content.endsWith("\n") || !draftRef.current.content ? "" : "\n"}${text}` });
-      }
+      if (text) insertTextRef.current(text);
     };
     r.onend = () => setListening(false);
     r.onerror = () => setListening(false);
@@ -504,7 +445,7 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
 
   // ---- Categories ----
   async function addCategory(parentId: string | null = null) {
-    const name = prompt(parentId ? "Sub-category အမည်ရေးပါ" : "Category အသစ် အမည်ရေးပါ");
+    const name = await askPrompt(parentId ? "Sub-category အမည်ရေးပါ" : "Category အသစ် အမည်ရေးပါ");
     if (!name?.trim()) return;
     const category: NoteCategory = {
       id: crypto.randomUUID(),
@@ -517,14 +458,14 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
     setCategories((cur) => [...cur, category]);
   }
   async function renameCategory(category: NoteCategory) {
-    const name = prompt("Category အမည်အသစ်", category.name);
+    const name = await askPrompt("Category အမည်အသစ်", category.name);
     if (!name?.trim()) return;
     const next = { ...category, name: name.trim().slice(0, 60), nameMy: undefined };
     await saveCategory(next);
     setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
   }
   async function removeCategory(category: NoteCategory) {
-    if (!confirm(`"${category.name}" category ကို ဖျက်မလား? Note တွေက Quick Notes ထဲ ရွှေ့သွားပါမယ်။`)) return;
+    if (!(await askConfirm(`"${category.name}" category ကို ဖျက်မလား? Note တွေက Quick Notes ထဲ ရွှေ့သွားပါမယ်။`))) return;
     for (const note of notes.filter((n) => n.categoryId === category.id)) {
       await persist({ ...note, categoryId: "cat-quick", updatedAt: Date.now() });
     }
@@ -852,7 +793,7 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
                     {view === "trash" ? (
                       <>
                         <button onClick={() => void patchNote(note, { trashedAt: null })}>Restore</button>
-                        <button className="danger" onClick={() => { if (confirm("ဒီ note ကို အပြီးဖျက်မလား? ပြန်ယူလို့မရပါ။")) void deleteNoteForever(note.id).then(() => setNotes((cur) => cur.filter((n) => n.id !== note.id))); }}>Delete</button>
+                        <button className="danger" onClick={() => void askConfirm("ဒီ note ကို အပြီးဖျက်မလား? ပြန်ယူလို့မရပါ။").then((ok) => { if (ok) void deleteNoteForever(note.id).then(() => setNotes((cur) => cur.filter((n) => n.id !== note.id))); })}>Delete</button>
                       </>
                     ) : (
                       <>
@@ -884,16 +825,25 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
 
       {draft && (
         <div className={`note-editor-overlay ${focusMode ? "focus" : ""}`} role="dialog" aria-modal="true" aria-label="Note editor">
-          <div className="note-editor">
+          <div
+            className="note-editor"
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files];
+              if (files.length) { e.preventDefault(); void addFiles(files); }
+            }}
+            onDrop={(e) => {
+              const files = [...e.dataTransfer.files];
+              if (files.length) { e.preventDefault(); void addFiles(files); }
+            }}
+          >
             <header className="note-editor-head">
               <button onClick={() => void closeEditor()} aria-label="Back to notes">←</button>
               <span className={`note-save-state ${saveState}`}>
-                {saveState === "saving" ? "သိမ်းနေသည်…" : saveState === "error" ? "⚠ သိမ်းလို့မရပါ" : "✓ သိမ်းပြီး (offline ရသည်)"}
+                {saveState === "saving" ? "သိမ်းနေသည်…" : saveState === "error" ? "⚠ သိမ်းမရပါ" : "✓ သိမ်းပြီး"}
               </span>
               <div>
                 <button onClick={() => updateDraft({ pinned: !draft.pinned })} aria-label="Pin">{draft.pinned ? "📌" : "📍"}</button>
                 <button onClick={() => updateDraft({ favorite: !draft.favorite })} aria-label="Favorite">{draft.favorite ? "⭐" : "☆"}</button>
-                <button onClick={() => setPreview((v) => !v)}>{preview ? "✎ Edit" : "👁 Preview"}</button>
                 <button onClick={() => setFocusMode((v) => !v)} aria-label="Focus mode">{focusMode ? "⤢" : "⛶"}</button>
               </div>
             </header>
@@ -921,75 +871,40 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
               className="note-title-input"
               value={draft.title}
               onChange={(e) => updateDraft({ title: e.target.value })}
-              placeholder="ခေါင်းစဉ် (မရေးလည်း ရပါတယ်)"
+              placeholder="ခေါင်းစဉ်"
               aria-label="Note title"
             />
 
-            {!preview && (
-              <div className="note-toolbar" aria-label="Formatting">
-                <button onClick={() => wrapSelection("", "", "# ")}>H1</button>
-                <button onClick={() => wrapSelection("", "", "## ")}>H2</button>
-                <button onClick={() => wrapSelection("**")}><b>B</b></button>
-                <button onClick={() => wrapSelection("*")}><i>I</i></button>
-                <button onClick={() => wrapSelection("~~")}><s>S</s></button>
-                <button onClick={() => wrapSelection("==")}>Highlight</button>
-                <button onClick={() => wrapSelection("", "", "- ")}>• List</button>
-                <button onClick={() => wrapSelection("", "", "1. ")}>1. List</button>
-                <button onClick={() => wrapSelection("", "", "- [ ] ")}>☑ Task</button>
-                <button onClick={() => wrapSelection("", "", "> ")}>Quote</button>
-                <button onClick={() => wrapSelection("`")}>Code</button>
-                <button onClick={() => wrapSelection("[[", "]]")}>[[Link]]</button>
-                <button onClick={() => fileRef.current?.click()}>📎 File</button>
-                <button onClick={startDictation} className={listening ? "active" : ""}>{listening ? "● နားထောင်နေသည်" : "🎙 Voice"}</button>
-              </div>
-            )}
             <input ref={fileRef} type="file" hidden multiple onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
 
-            {preview ? (
-              <div className="note-preview">
-                <NotePreview content={draft.content} onOpenTitle={(title) => {
-                  const target = notes.find((n) => (n.title || "").toLowerCase() === title.toLowerCase() && !n.trashedAt);
-                  if (target) void openNote(target);
-                  else void createNote({ title });
-                }} />
-              </div>
-            ) : (
-              <textarea
-                ref={editorRef}
-                className="note-textarea"
-                value={draft.content}
-                onChange={(e) => {
-                  updateDraft({ content: e.target.value });
-                  setCursorLine(e.target.value.slice(0, e.target.selectionStart).split("\n").length - 1);
-                }}
-                onSelect={(e) => setCursorLine(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split("\n").length - 1)}
-                onKeyDown={onEditorKeyDown}
-                onPaste={(e) => {
-                  const files = [...e.clipboardData.files];
-                  if (files.length) { e.preventDefault(); void addFiles(files); }
-                }}
-                onDrop={(e) => {
-                  const files = [...e.dataTransfer.files];
-                  if (files.length) { e.preventDefault(); void addFiles(files); }
-                }}
-                placeholder={"ဒီမှာ စရေးလိုက်ပါ…\n\nဥပမာ:\n12-5=\nrent = 500000\nfood = 200000\nrent+food=\n- [ ] လုပ်စရာ"}
-                aria-label="Note content"
-              />
-            )}
-
-            {cursorCalc && !preview && (
-              <button className="note-calc-hint" onClick={insertCalcAnswer}>
-                🧮 {cursorCalc.expression} = <strong>{cursorCalc.display}</strong>
-                <span>Enter / ဒီနေရာ နှိပ်ရင် အဖြေ ထည့်ပေးမယ်</span>
-              </button>
-            )}
+            <NoteBlockEditor
+              key={draft.id}
+              content={draft.content}
+              onChange={(content) => updateDraft({ content })}
+              onAttachClick={() => fileRef.current?.click()}
+              onVoiceClick={startDictation}
+              listening={listening}
+              registerInsertText={(fn) => { insertTextRef.current = fn; }}
+              autoFocus={!draft.title && !draft.content}
+            />
 
             <div className="note-editor-foot">
               <span>{wordCount(draft.content)} words • {readingMinutes(draft.content)} min • {fmtDateTime(draft.updatedAt)}</span>
-              <label>
-                ⏰
+              <span className="note-reminder">
+                <button
+                  onClick={() => {
+                    const input = reminderRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+                    if (input?.showPicker) input.showPicker();
+                    else input?.click();
+                  }}
+                >⏰ {draft.reminderAt ? fmtDateTime(draft.reminderAt) : "Reminder"}</button>
+                {draft.reminderAt && (
+                  <button aria-label="Clear reminder" onClick={() => updateDraft({ reminderAt: null })}>×</button>
+                )}
                 <input
+                  ref={reminderRef}
                   type="datetime-local"
+                  className="note-reminder-input"
                   value={draft.reminderAt ? new Date(draft.reminderAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""}
                   onChange={(e) => {
                     const value = e.target.value ? new Date(e.target.value).getTime() : null;
@@ -998,7 +913,7 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
                   }}
                   aria-label="Reminder"
                 />
-              </label>
+              </span>
             </div>
 
             {!focusMode && (
@@ -1021,7 +936,7 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
                       <p>{aiResult.text}</p>
                       <div>
                         <button onClick={() => updateDraft({ content: `${draft.content}\n\n## ${aiResult.title}\n${aiResult.text}` })}>Note ထဲ ထည့်</button>
-                        <button onClick={() => { if (confirm("Note အကြောင်းအရာကို A1 ရလဒ်နဲ့ အစားထိုးမလား?")) updateDraft({ content: aiResult.text }); }}>အစားထိုး</button>
+                        <button onClick={() => void askConfirm("Note အကြောင်းအရာကို A1 ရလဒ်နဲ့ အစားထိုးမလား?").then((ok) => { if (ok) updateDraft({ content: aiResult.text }); })}>အစားထိုး</button>
                         <button onClick={() => void navigator.clipboard?.writeText(aiResult.text)}>Copy</button>
                         <button onClick={() => setAiResult(null)}>ပိတ်</button>
                       </div>
@@ -1066,13 +981,43 @@ export default function NoteWorkspace({ memorySummary = "" }: { memorySummary?: 
                     {[...draft.versions].reverse().map((v, i) => (
                       <div key={`${v.at}-${i}`}>
                         <span>{fmtDateTime(v.at)} — {v.title || noteTitleFromContent(v.content)}</span>
-                        <button onClick={() => { if (confirm("ဒီ version ကို ပြန်ယူမလား? လက်ရှိ စာကို version ထဲ သိမ်းထားပါမယ်။")) updateDraft({ title: v.title, content: v.content }); }}>Restore</button>
+                        <button onClick={() => void askConfirm("ဒီ version ကို ပြန်ယူမလား? လက်ရှိ စာကို version ထဲ သိမ်းထားပါမယ်။").then((ok) => { if (ok) updateDraft({ title: v.title, content: v.content }); })}>Restore</button>
                       </div>
                     ))}
                   </details>
                 )}
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {modal && (
+        <div className="note-modal-backdrop" role="presentation" onClick={() => { (modal.resolve as (v: string | boolean | null) => void)(modal.kind === "prompt" ? null : false); setModal(null); }}>
+          <div className="note-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <strong>{modal.title}</strong>
+            {modal.kind === "prompt" && (
+              <input
+                autoFocus
+                value={modal.value}
+                onChange={(e) => setModal({ ...modal, value: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { modal.resolve(modal.value); setModal(null); }
+                }}
+                aria-label={modal.title}
+              />
+            )}
+            <div>
+              <button onClick={() => { (modal.resolve as (v: string | boolean | null) => void)(modal.kind === "prompt" ? null : false); setModal(null); }}>မလုပ်တော့ပါ</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  if (modal.kind === "prompt") modal.resolve(modal.value);
+                  else modal.resolve(true);
+                  setModal(null);
+                }}
+              >အတည်ပြုပါ</button>
+            </div>
           </div>
         </div>
       )}
@@ -1147,98 +1092,4 @@ function CalendarView({
       </div>
     </div>
   );
-}
-
-// Safe markdown-lite preview: everything is rendered as React text,
-// never as raw HTML, so note content cannot inject markup.
-function renderInline(text: string, onOpenTitle: (title: string) => void, keyPrefix: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|==[^=]+==|`[^`]+`|\[\[[^\]]+\]\]|\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
-  return parts.map((part, i) => {
-    const key = `${keyPrefix}-${i}`;
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return <em key={key}>{part.slice(1, -1)}</em>;
-    if (part.startsWith("~~")) return <s key={key}>{part.slice(2, -2)}</s>;
-    if (part.startsWith("==")) return <mark key={key}>{part.slice(2, -2)}</mark>;
-    if (part.startsWith("`")) return <code key={key}>{part.slice(1, -1)}</code>;
-    if (part.startsWith("[[")) {
-      const title = part.slice(2, -2);
-      return <button key={key} className="note-internal-link" onClick={() => onOpenTitle(title)}>{title}</button>;
-    }
-    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
-    if (link) return <a key={key} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
-    return <span key={key}>{part}</span>;
-  });
-}
-
-function NotePreview({ content, onOpenTitle }: { content: string; onOpenTitle: (title: string) => void }) {
-  const calculations = evaluateNoteCalculations(content);
-  const calcByLine = new Map(calculations.map((c) => [c.line, c]));
-  const lines = content.split("\n");
-  const blocks: React.ReactNode[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
-    if (!trimmed) { i++; continue; }
-    if (trimmed.startsWith("```")) {
-      const code: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i].trim().startsWith("```")) code.push(lines[i++]);
-      i++;
-      blocks.push(<pre key={i}>{code.join("\n")}</pre>);
-      continue;
-    }
-    const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
-    if (heading) {
-      const level = heading[1].length;
-      const Tag = (`h${Math.min(level + 1, 6)}`) as keyof React.JSX.IntrinsicElements;
-      blocks.push(<Tag key={i}>{renderInline(heading[2], onOpenTitle, `h${i}`)}</Tag>);
-      i++;
-      continue;
-    }
-    if (/^(-{3,}|\*{3,})$/.test(trimmed)) { blocks.push(<hr key={i} />); i++; continue; }
-    if (trimmed.startsWith("> ")) { blocks.push(<blockquote key={i}>{renderInline(trimmed.slice(2), onOpenTitle, `q${i}`)}</blockquote>); i++; continue; }
-    if (/^\|.*\|$/.test(trimmed)) {
-      const rows: string[][] = [];
-      while (i < lines.length && /^\|.*\|$/.test(lines[i].trim())) {
-        const cells = lines[i].trim().slice(1, -1).split("|").map((c) => c.trim());
-        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells);
-        i++;
-      }
-      blocks.push(
-        <table key={i}><tbody>{rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c}>{renderInline(cell, onOpenTitle, `t${i}-${r}-${c}`)}</td>)}</tr>)}</tbody></table>
-      );
-      continue;
-    }
-    if (/^\s*[-*]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)) {
-      const items: { text: string; task: boolean | null; line: number }[] = [];
-      while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || /^\s*\d+\.\s+/.test(lines[i]))) {
-        const task = lines[i].match(/^\s*[-*]\s+\[( |x|X)\]\s+(.+)$/);
-        items.push(task
-          ? { text: task[2], task: task[1].toLowerCase() === "x", line: i }
-          : { text: lines[i].replace(/^\s*(?:[-*]|\d+\.)\s+/, ""), task: null, line: i });
-        i++;
-      }
-      blocks.push(
-        <ul key={i} className="note-preview-list">
-          {items.map((item) => (
-            <li key={item.line} className={item.task ? "done" : ""}>
-              {item.task !== null && <span>{item.task ? "☑" : "☐"} </span>}
-              {renderInline(item.text, onOpenTitle, `li${item.line}`)}
-            </li>
-          ))}
-        </ul>
-      );
-      continue;
-    }
-    const calc = calcByLine.get(i);
-    blocks.push(
-      <p key={i} className={calc ? "note-preview-calc" : ""}>
-        {renderInline(line, onOpenTitle, `p${i}`)}
-        {calc && !/=\s*\S/.test(trimmed) && <strong> {formatNumber(calc.value)}</strong>}
-      </p>
-    );
-    i++;
-  }
-  return <>{blocks.length ? blocks : <p className="note-preview-empty">အလွတ် note ပါ။ Edit နှိပ်ပြီး စရေးပါ။</p>}</>;
 }
