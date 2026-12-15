@@ -31,6 +31,8 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
   const rightElbowRef = useRef<THREE.Group>(null);
   const leftWristRef = useRef<THREE.Group>(null);
   const rightWristRef = useRef<THREE.Group>(null);
+  const leftFingersRef = useRef<any[]>([]);
+  const rightFingersRef = useRef<any[]>([]);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
   const eyeLRef = useRef<any>(null);
@@ -295,29 +297,142 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
       palm.castShadow = true;
       wrist.add(palm);
 
+      // Natural hand anatomy, mirrored per side: with palms facing
+      // forward the thumb sits on the INNER side (toward the body
+      // midline), then index -> middle (longest) -> ring -> pinky
+      // (shortest). The old build put both thumbs on the outside,
+      // which read as two swapped hands.
       const fingerGeo = new THREE.CapsuleGeometry(0.045, 0.105, 6, 12);
       const fingerX = [-0.105, -0.035, 0.035, 0.105];
+      // Length/width by rank from the thumb side: index, middle, ring, pinky.
+      const fingerRank = [
+        { len: 0.94, wid: 0.92 },
+        { len: 1.08, wid: 0.95 },
+        { len: 1.0, wid: 0.92 },
+        { len: 0.78, wid: 0.82 },
+      ];
+      const fingers: any[] = [];
       fingerX.forEach((x, index) => {
+        // side<0 is the robot's left hand: its thumb side is +x, so the
+        // rank order flips. side>0 (right hand): thumb side is -x.
+        const rank = side < 0 ? 3 - index : index;
+        const { len, wid } = fingerRank[rank];
         const finger = new THREE.Mesh(fingerGeo, whiteMat);
-        finger.position.set(x, -0.275, 0.025);
-        finger.rotation.z = (index - 1.5) * 0.055;
-        finger.scale.set(0.9, 0.9 + (index === 1 || index === 2 ? 0.08 : 0), 0.9);
+        // Anchor at the knuckle line so longer fingers reach farther
+        // instead of growing into the palm.
+        finger.position.set(x, -0.235 - 0.045 * len, 0.025);
+        finger.rotation.z = (index - 1.5) * 0.05;
+        finger.scale.set(wid, len, wid);
         finger.castShadow = true;
         wrist.add(finger);
+        fingers.push(finger);
       });
+      if (side < 0) leftFingersRef.current = fingers;
+      else rightFingersRef.current = fingers;
 
+      // Thumb: shorter and thicker than the fingers, rooted low on the
+      // inner palm and angled inward-forward like a real thumb.
       const thumb = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.052, 0.11, 6, 12),
+        new THREE.CapsuleGeometry(0.055, 0.085, 6, 12),
         whiteMat
       );
-      thumb.position.set(side * 0.15, -0.18, 0.045);
-      thumb.rotation.z = side * -0.72;
-      thumb.rotation.x = -0.18;
+      thumb.position.set(-side * 0.145, -0.175, 0.055);
+      thumb.rotation.z = side * 0.62;
+      thumb.rotation.x = -0.22;
       thumb.castShadow = true;
       wrist.add(thumb);
     }
     addArm(-1, leftArmRef);
     addArm(1, rightArmRef);
+
+
+    // --- Holographic computer -------------------------------------------
+    // Appears only while A1 is working (state "thinking": the user asked
+    // for something and A1 is producing the answer). Translucent cyan
+    // screen + keyboard deck floating in front of the belly; A1 leans in
+    // and types on it. Fades/scales in and out so it never pops.
+    const holo = new THREE.Group();
+    holo.position.set(0, -0.52, 1.02);
+    holo.visible = false;
+    body.add(holo);
+    const holoMats: { mat: any; base: number }[] = [];
+    const holoMat = (color: number, base: number) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      holoMats.push({ mat, base });
+      return mat;
+    };
+    // Screen panel + frame edges
+    const screen = new THREE.Mesh(
+      roundedBox(1.08, 0.64, 0.02, 0.05),
+      holoMat(0x2fb9ff, 0.16)
+    );
+    screen.position.set(0, 0.42, -0.1);
+    screen.rotation.x = -0.16;
+    holo.add(screen);
+    const screenFrame = new THREE.Mesh(
+      roundedBox(1.14, 0.7, 0.012, 0.06),
+      holoMat(0x7fe3ff, 0.18)
+    );
+    screenFrame.position.set(0, 0.42, -0.115);
+    screenFrame.rotation.x = -0.16;
+    screenFrame.scale.set(1, 1, 1);
+    holo.add(screenFrame);
+    // Code lines on the screen
+    const codeLines: any[] = [];
+    const lineWidths = [0.62, 0.84, 0.5, 0.74, 0.4];
+    lineWidths.forEach((w, i) => {
+      const line = new THREE.Mesh(
+        roundedBox(w, 0.035, 0.01, 0.015),
+        holoMat(i % 2 ? 0x9ff3ff : 0x54d9ff, 0.75)
+      );
+      line.position.set(-0.44 + w / 2, 0.62 - i * 0.11, -0.075 + i * 0.004);
+      line.rotation.x = -0.16;
+      holo.add(line);
+      codeLines.push(line);
+    });
+    // Moving scan bar
+    const scanBar = new THREE.Mesh(
+      roundedBox(1.0, 0.02, 0.01, 0.008),
+      holoMat(0xd8fbff, 0.9)
+    );
+    scanBar.rotation.x = -0.16;
+    holo.add(scanBar);
+    // Keyboard deck
+    const deck = new THREE.Mesh(
+      roundedBox(1.16, 0.035, 0.46, 0.03),
+      holoMat(0x2fb9ff, 0.2)
+    );
+    deck.rotation.x = 0.32;
+    holo.add(deck);
+    const holoKeys: any[] = [];
+    const keyGeo = roundedBox(0.085, 0.018, 0.07, 0.012);
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 9; col++) {
+        const key = new THREE.Mesh(keyGeo, holoMat(0x8feaff, 0.55));
+        key.position.set(-0.46 + col * 0.115, 0.035 - row * 0.012, -0.13 + row * 0.115);
+        key.rotation.x = 0.32;
+        key.userData.baseY = key.position.y;
+        holo.add(key);
+        holoKeys.push(key);
+      }
+    }
+    // Space bar
+    const spaceBar = new THREE.Mesh(
+      roundedBox(0.42, 0.018, 0.07, 0.012),
+      holoMat(0x8feaff, 0.55)
+    );
+    spaceBar.position.set(0, -0.005, 0.215);
+    spaceBar.rotation.x = 0.32;
+    spaceBar.userData.baseY = spaceBar.position.y;
+    holo.add(spaceBar);
+    holoKeys.push(spaceBar);
+    let holoProgress = 0;
 
     const hip = new THREE.Mesh(new THREE.SphereGeometry(0.58, 28, 20), darkMat);
     hip.scale.set(1.0, 0.48, 0.72);
@@ -665,7 +780,6 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
       // and settling. Greeting-wave animation is intentionally removed.
       const cycle = elapsed % 16;
       const focusPhase = cycle > 3 && cycle < 5.5;
-      const typingPhase = cycle >= 6 && cycle < 10;
       const settlePhase = cycle >= 13.5;
       const dragPhase = draggingRef.current;
 
@@ -674,7 +788,7 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
       body.rotation.z = 0;
 
       if (s === "idle") {
-        const attention = focusPhase ? 1 : typingPhase ? 0.72 : settlePhase ? 0.4 : 0.15;
+        const attention = focusPhase ? 1 : settlePhase ? 0.4 : 0.15;
         const pointerTarget = pointerLookRef.current;
         const pointerSmooth = pointerLookSmoothRef.current;
         const pointerEase = 1 - Math.exp(-dt * 8.5);
@@ -707,15 +821,6 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
           head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current) + Math.sin(elapsed * 3.8) * 0.025;
           head.rotation.z = Math.sin(elapsed * 4.2) * 0.045;
           head.position.y = 1.3;
-        } else if (typingPhase) {
-          const keyTap = Math.sin(elapsed * 9.5);
-          leftArmRef.current?.rotation.set(-0.08 + keyTap * 0.10, -0.10, 0.32);
-          rightArmRef.current?.rotation.set(-0.08 - keyTap * 0.10, 0.10, -0.32);
-          leftElbowRef.current?.rotation.set(0, 0, 0);
-          rightElbowRef.current?.rotation.set(0, 0, 0);
-          leftWristRef.current?.rotation.set(0, 0, 0);
-          rightWristRef.current?.rotation.set(0, 0, 0);
-          core.scale.setScalar(1);
         } else {
           const relax = Math.sin(elapsed * 1.5) * 0.025;
           leftArmRef.current?.rotation.set(0, 0, -relax);
@@ -726,9 +831,61 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
       }
 
       if (s === "thinking") {
-        head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current);
-        head.position.y = 1.3 + Math.sin(elapsed * 2.8) * 0.025;
+        // Working: lean toward the holographic screen and type.
+        head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current) + 0.2;
+        head.rotation.y = Math.sin(elapsed * 1.7) * 0.05;
+        head.position.y = 1.3 + Math.sin(elapsed * 2.8) * 0.015;
         eyeL.scale.y = eyeR.scale.y = 0.92 + Math.sin(elapsed * 2.1) * 0.08;
+        const tapL = Math.sin(elapsed * 11);
+        const tapR = Math.sin(elapsed * 11 + Math.PI);
+        const ease = 1 - Math.exp(-dt * 9);
+        const pose = (arm: any, elbow: any, wrist: any, side: number, tap: number) => {
+          if (!arm || !elbow || !wrist) return;
+          arm.rotation.x += (-0.62 + tap * 0.045 - arm.rotation.x) * ease;
+          arm.rotation.y += (-side * 0.12 - arm.rotation.y) * ease;
+          arm.rotation.z += (-side * 0.4 - arm.rotation.z) * ease;
+          elbow.rotation.x += (-0.42 + tap * 0.07 - elbow.rotation.x) * ease;
+          wrist.rotation.x += (0.55 + tap * 0.08 - wrist.rotation.x) * ease;
+          wrist.rotation.z += (0 - wrist.rotation.z) * ease;
+        };
+        pose(leftArmRef.current, leftElbowRef.current, leftWristRef.current, -1, tapL);
+        pose(rightArmRef.current, rightElbowRef.current, rightWristRef.current, 1, tapR);
+        // Individual finger taps, alternating like real typing.
+        const tapFingers = (fingers: any[], phase: number) => {
+          fingers.forEach((finger, i) => {
+            const curl = Math.max(0, Math.sin(elapsed * 11 + phase + i * 1.9)) * 0.6;
+            finger.rotation.x += (curl - finger.rotation.x) * Math.min(1, dt * 18);
+          });
+        };
+        tapFingers(leftFingersRef.current, 0);
+        tapFingers(rightFingersRef.current, Math.PI);
+      } else {
+        // Fingers relax back to neutral outside the working pose.
+        [...leftFingersRef.current, ...rightFingersRef.current].forEach((finger) => {
+          finger.rotation.x += (0 - finger.rotation.x) * Math.min(1, dt * 10);
+        });
+      }
+
+      // Holographic computer fade/scale + key flicker + scan sweep.
+      const holoTarget = s === "thinking" ? 1 : 0;
+      holoProgress += (holoTarget - holoProgress) * Math.min(1, dt * 6);
+      holo.visible = holoProgress > 0.02;
+      if (holo.visible) {
+        const hp = holoProgress;
+        holo.scale.setScalar(0.82 + 0.18 * hp);
+        holo.position.y = -0.52 + Math.sin(elapsed * 2.2) * 0.015;
+        holoMats.forEach(({ mat, base }) => {
+          mat.opacity = base * hp;
+        });
+        holoKeys.forEach((key, i) => {
+          const lit = Math.max(0, Math.sin(elapsed * 11 + i * 2.39));
+          key.material.opacity = (0.35 + lit * 0.6) * hp;
+          key.position.y = key.userData.baseY - (lit > 0.92 ? 0.012 : 0);
+        });
+        scanBar.position.set(0, 0.68 - ((elapsed * 0.35) % 1) * 0.52, -0.07);
+        codeLines.forEach((line, i) => {
+          line.material.opacity = (0.45 + 0.35 * Math.max(0, Math.sin(elapsed * 3 + i * 1.3))) * hp;
+        });
       } else if (s === "listening") {
         head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current);
         head.rotation.z = Math.sin(elapsed * 2.2) * 0.035;
@@ -741,7 +898,7 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
         core.scale.setScalar(1);
       } else {
         mouth.scale.y = 1;
-        if (!typingPhase) core.scale.setScalar(1);
+        core.scale.setScalar(1);
       }
 
       // Soft autonomous blink. The blink timing is irregular enough to avoid a mechanical loop.
@@ -759,7 +916,7 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
 
       // Only add the tiny idle hand motion when no interaction gesture owns the arms.
       // This prevents the normal idle loop from overwriting the touch/drag reaction.
-      if (s === "idle" && !dragPhase && !typingPhase) {
+      if (s === "idle" && !dragPhase) {
         if (leftArmRef.current) leftArmRef.current.rotation.z = Math.sin(elapsed * 1.8) * 0.018;
         if (rightArmRef.current) rightArmRef.current.rotation.z = -Math.sin(elapsed * 1.8) * 0.018;
         if (leftElbowRef.current) leftElbowRef.current.rotation.set(0, 0, 0);
