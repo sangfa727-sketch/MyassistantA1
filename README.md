@@ -13,6 +13,7 @@ Mobile-first AI assistant web app for phones, tablets and desktop browsers.
 - Server-side API key handling
 - OpenAI-compatible provider configuration
 - Basic safety and reliability instructions
+- **Note** workspace: offline-first notes (IndexedDB) with smart inline calculation (`12-5=` → 7), categories/tags, tasks, daily journal, attachments, import/export/backup, and optional A1 AI help. See `docs/note-system.md` for scope and what still needs authentication before sync/sharing.
 
 ## Run
 
