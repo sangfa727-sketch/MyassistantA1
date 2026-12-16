@@ -10,6 +10,13 @@ import {
   formatNumber,
   reminderAtOffset,
   reminderPresets,
+  parseLedger,
+  serializeLedger,
+  summarizeLedger,
+  ledgerToTsv,
+  ledgerToCsv,
+  parseNoteBlocks,
+  serializeNoteBlocks,
 } from "../lib/note-core.mjs";
 
 test("12-5= calculates inline", () => {
@@ -114,4 +121,46 @@ test("reminderAtOffset clamps day/hour/minute", () => {
   assert.equal(at.getHours(), 23);
   assert.equal(at.getMinutes(), 59);
   assert.equal(new Date(reminderAtOffset(now, -3, 9, 0)).getDate(), 16);
+});
+
+test("ledger parses, totals by type, and balances with opening amount", () => {
+  const text = [
+    "@opening|100000",
+    "2026-12-16|income|လစာ|500000",
+    "2026-12-16|sale|ဆန်ရောင်း|250,000",
+    "2026-12-16|purchase|ကုန်ဝယ်|၁၂၀၀၀၀",
+    "2026-12-16|expense|မီးဖိုး|30000",
+    "2026-12-16|out|ငွေထုတ်|50000",
+  ].join("\n");
+  const parsed = parseLedger(text);
+  assert.equal(parsed.openingBalance, 100000);
+  assert.equal(parsed.entries.length, 5);
+  const summary = summarizeLedger(parsed.openingBalance, parsed.entries);
+  assert.equal(summary.totals.income, 500000);
+  assert.equal(summary.totals.sale, 250000);
+  assert.equal(summary.totals.purchase, 120000);
+  assert.equal(summary.inflow, 750000);
+  assert.equal(summary.outflow, 200000);
+  assert.equal(summary.balance, 650000);
+  assert.equal(serializeLedger(parsed.openingBalance, parsed.entries).includes("2026-12-16|sale|ဆန်ရောင်း|250,000"), true);
+});
+
+test("ledger copy text is spreadsheet-friendly TSV and CSV", () => {
+  const entries = [
+    { date: "2026-12-16", type: "sale", description: "ဆန်, ဆီ", amount: "250000" },
+    { date: "2026-12-16", type: "expense", description: "မီးဖိုး", amount: "30000" },
+  ];
+  const tsv = ledgerToTsv(0, entries);
+  assert.match(tsv, /ရက်စွဲ\tအမျိုးအစား\tအကြောင်းအရာ\tပမာဏ/);
+  assert.match(tsv, /2026-12-16\tအရောင်း\tဆန်, ဆီ\t250000/);
+  assert.match(tsv, /လက်ကျန်\t\t220000/);
+  const csv = ledgerToCsv(0, entries);
+  assert.match(csv, /"2026-12-16","အရောင်း","ဆန်, ဆီ","250000"/);
+});
+
+test("ledger block round-trips through note blocks", () => {
+  const md = "## စာရင်းဇယား\n\n```ledger\n@opening|0\n2026-12-16|income|လစာ|500000\n```\n\nမှတ်ချက်";
+  const blocks = parseNoteBlocks(md);
+  assert.deepEqual(blocks.map((b) => b.type), ["h2", "p", "ledger", "p", "p"]);
+  assert.equal(serializeNoteBlocks(blocks), md);
 });

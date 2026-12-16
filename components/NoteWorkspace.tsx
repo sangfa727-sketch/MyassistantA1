@@ -11,12 +11,15 @@ import {
   backlinksFor,
   evaluateNoteCalculations,
   extractTasks,
+  formatNumber,
+  parseLedger,
   noteTitleFromContent,
   readingMinutes,
   relatedNotes,
   reminderAtOffset,
   reminderPresets,
   searchNotes,
+  summarizeLedger,
   toggleTaskLine,
   wordCount,
 } from "../lib/note-core.mjs";
@@ -637,21 +640,32 @@ export default function NoteWorkspace({
         />
       </div>
 
-      <div className="note-category-row" aria-label="Categories">
-        <button className={!categoryFilter ? "active" : ""} onClick={() => setCategoryFilter(null)}>All</button>
-        {categories.filter((c) => !c.parentId).map((c) => (
-          <span key={c.id} className="note-category-group">
-            <button className={categoryFilter === c.id ? "active" : ""} onClick={() => setCategoryFilter(categoryFilter === c.id ? null : c.id)}>
-              <i style={{ background: c.color }} />{c.icon} {c.nameMy || c.name}
-            </button>
-            {categories.filter((sub) => sub.parentId === c.id).map((sub) => (
-              <button key={sub.id} className={`sub ${categoryFilter === sub.id ? "active" : ""}`} onClick={() => setCategoryFilter(categoryFilter === sub.id ? null : sub.id)}>
-                {sub.icon} {sub.nameMy || sub.name}
-              </button>
-            ))}
-          </span>
-        ))}
-        <button className="note-manage-btn" onClick={() => void addCategory()}>＋ Category</button>
+      <div className="note-category-filter">
+        <span>Category</span>
+        <NoteSelect
+          ariaLabel="Category filter"
+          value={categoryFilter || "all"}
+          onChange={(v) => setCategoryFilter(v === "all" ? null : v)}
+          options={[
+            { value: "all", label: `🗒️ မှတ်စုအားလုံး (${activeNotes.length})` },
+            ...categories
+              .filter((c) => !c.parentId)
+              .flatMap((c) => {
+                const childIds = categories.filter((sub) => sub.parentId === c.id).map((sub) => sub.id);
+                const count = activeNotes.filter((n) => n.categoryId === c.id || (n.categoryId && childIds.includes(n.categoryId))).length;
+                return [
+                  { value: c.id, label: `${c.icon} ${c.nameMy || c.name} (${count})` },
+                  ...categories
+                    .filter((sub) => sub.parentId === c.id)
+                    .map((sub) => ({
+                      value: sub.id,
+                      label: `↳ ${sub.icon} ${sub.nameMy || sub.name} (${activeNotes.filter((n) => n.categoryId === sub.id).length})`,
+                    })),
+                ];
+              }),
+          ]}
+        />
+        <button className="note-category-add" onClick={() => void addCategory()} aria-label="Category အသစ်ထည့်မယ်">＋</button>
       </div>
 
       {allTags.length > 0 && (
@@ -789,6 +803,19 @@ export default function NoteWorkspace({
               const category = note.categoryId ? categoryById[note.categoryId] : null;
               const calcs = evaluateNoteCalculations(note.content);
               const tasks = extractTasks(note.content);
+              const ledgerMatch = note.content.match(/```ledger\n([\s\S]*?)\n```/);
+              const ledgerPreview = ledgerMatch
+                ? (() => {
+                    const parsed = parseLedger(ledgerMatch[1]);
+                    const summary = summarizeLedger(parsed.openingBalance, parsed.entries);
+                    return `🧾 စာရင်း ${parsed.entries.length} ကြောင်း • လက်ကျန် ${formatNumber(summary.balance)} Ks`;
+                  })()
+                : "";
+              const cleanSnippet = (snippet || "")
+                .replace(/```ledger|```|@opening\|[^\s]*/g, " ")
+                .replace(/\|/g, " • ")
+                .replace(/\s+/g, " ")
+                .trim();
               return (
                 <article key={note.id} className="note-card" style={note.color ? { borderLeft: `4px solid ${note.color}` } : undefined}>
                   {selectMode && (
@@ -803,7 +830,7 @@ export default function NoteWorkspace({
                   )}
                   <button className="note-card-main" onClick={() => void openNote(note)}>
                     <strong>{note.pinned ? "📌 " : ""}{note.favorite ? "⭐ " : ""}{note.title || noteTitleFromContent(note.content)}</strong>
-                    <span>{snippet || note.content.replace(/\s+/g, " ").slice(0, 120) || "အလွတ် note"}</span>
+                    <span>{ledgerPreview || cleanSnippet || note.content.replace(/```ledger[\s\S]*?```/g, "🧾 စာရင်းဇယား").replace(/\s+/g, " ").slice(0, 120) || "အလွတ် note"}</span>
                     <small>
                       {category ? `${category.icon} ${category.nameMy || category.name} • ` : ""}
                       {fmtDate(note.updatedAt)}

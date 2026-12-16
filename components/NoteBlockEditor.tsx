@@ -10,9 +10,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  LEDGER_TYPES,
   evaluateNoteCalculations,
+  formatNumber,
+  ledgerToCsv,
+  ledgerToTsv,
+  ledgerToday,
+  parseLedger,
   parseNoteBlocks,
+  serializeLedger,
   serializeNoteBlocks,
+  summarizeLedger,
+  type LedgerEntry,
+  type LedgerTypeId,
   type NoteBlock,
 } from "../lib/note-core.mjs";
 
@@ -87,6 +97,196 @@ const newBlock = (type: NoteBlock["type"], text = ""): NoteBlock => ({
   ...(type === "check" ? { checked: false } : {}),
 });
 
+type LedgerRow = LedgerEntry & { rowId: string };
+let ledgerRowSeq = 0;
+const withRowIds = (entries: LedgerEntry[]): LedgerRow[] =>
+  entries.map((entry) => ({ ...entry, rowId: `ledger-${Date.now()}-${++ledgerRowSeq}` }));
+
+function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
+  const initial = parseLedger(text);
+  const [opening, setOpening] = useState(String(initial.openingBalance || ""));
+  const [rows, setRows] = useState<LedgerRow[]>(() => withRowIds(initial.entries));
+  const [copied, setCopied] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
+  const lastEmitted = useRef(text);
+  const summary = summarizeLedger(opening, rows);
+
+  useEffect(() => {
+    if (text === lastEmitted.current) return;
+    const parsed = parseLedger(text);
+    lastEmitted.current = text;
+    setOpening(String(parsed.openingBalance || ""));
+    setRows(withRowIds(parsed.entries));
+  }, [text]);
+
+  function update(nextOpening: string, nextRows: LedgerRow[]) {
+    setOpening(nextOpening);
+    setRows(nextRows);
+    const serialized = serializeLedger(nextOpening, nextRows);
+    lastEmitted.current = serialized;
+    onChange(serialized);
+  }
+
+  function patchRow(rowId: string, patch: Partial<LedgerEntry>) {
+    update(opening, rows.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row)));
+  }
+
+  function addRow() {
+    const row: LedgerRow = {
+      rowId: `ledger-${Date.now()}-${++ledgerRowSeq}`,
+      date: ledgerToday(),
+      type: rows[rows.length - 1]?.type || "expense",
+      description: "",
+      amount: "",
+    };
+    update(opening, [...rows, row]);
+    setFocusRowId(row.rowId);
+  }
+
+  async function copyLedger() {
+    const tsv = ledgerToTsv(opening, rows);
+    try {
+      await navigator.clipboard.writeText(tsv);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = tsv;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  function downloadCsv() {
+    const blob = new Blob(["\ufeff" + ledgerToCsv(opening, rows)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `a1-ledger-${ledgerToday()}.csv`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  return (
+    <section className="note-ledger" aria-label="စာရင်းဇယား">
+      <header className="note-ledger-head">
+        <div>
+          <strong>🧾 စာရင်းဇယား</strong>
+          <small>ဝင်ငွေ • ထွက်ငွေ • အဝယ် • အရောင်း • အသုံးစရိတ်</small>
+        </div>
+        <div className="note-ledger-actions">
+          <button type="button" onClick={() => void copyLedger()}>{copied ? "✓ Copy ပြီးပြီ" : "⧉ Copy"}</button>
+          <button type="button" onClick={downloadCsv}>CSV</button>
+          {confirmRemove ? (
+            <>
+              <button type="button" className="danger" onClick={onRemove}>ဖျက်မယ်</button>
+              <button type="button" onClick={() => setConfirmRemove(false)}>မဖျက်ပါ</button>
+            </>
+          ) : (
+            <button type="button" className="icon" aria-label="စာရင်းဇယား ဖျက်မယ်" onClick={() => setConfirmRemove(true)}>×</button>
+          )}
+        </div>
+      </header>
+
+      <div className="note-ledger-summary" aria-live="polite">
+        <label>
+          <span>အစလက်ကျန်</span>
+          <input
+            value={opening}
+            onChange={(e) => update(e.target.value, rows)}
+            inputMode="decimal"
+            placeholder="0"
+            aria-label="အစလက်ကျန်"
+          />
+        </label>
+        <div><span>ဝင်ငွေစုစုပေါင်း</span><strong className="in">+{formatNumber(summary.inflow)}</strong></div>
+        <div><span>ထွက်ငွေစုစုပေါင်း</span><strong className="out">−{formatNumber(summary.outflow)}</strong></div>
+        <div className="balance"><span>လက်ကျန်</span><strong>{formatNumber(summary.balance)}</strong></div>
+      </div>
+
+      <div className="note-ledger-breakdown" aria-label="အမျိုးအစားအလိုက် စုစုပေါင်း">
+        {LEDGER_TYPES.map((type) => (
+          <span key={type.id} className={type.direction > 0 ? "in" : "out"}>
+            {type.labelMy} <b>{formatNumber(summary.totals[type.id])}</b>
+          </span>
+        ))}
+      </div>
+
+      <div className="note-ledger-rows">
+        {rows.length === 0 && (
+          <p className="note-ledger-empty">စာရင်း မရှိသေးပါ။ အောက်က ခလုတ်နှိပ်ပြီး ပထမတစ်ကြောင်း စဖြည့်ပါ။</p>
+        )}
+        {rows.map((row) => (
+          <article key={row.rowId} className="note-ledger-row">
+            <div className="note-ledger-row-top">
+              <input
+                className="note-ledger-date"
+                value={row.date}
+                onChange={(e) => patchRow(row.rowId, { date: e.target.value })}
+                inputMode="numeric"
+                placeholder="YYYY-MM-DD"
+                aria-label="ရက်စွဲ"
+              />
+              <div className="note-ledger-types" aria-label="အမျိုးအစား">
+                {LEDGER_TYPES.map((type) => (
+                  <button
+                    key={type.id}
+                    type="button"
+                    aria-pressed={row.type === type.id}
+                    className={`${row.type === type.id ? "active" : ""} ${type.direction > 0 ? "in" : "out"}`}
+                    onClick={() => patchRow(row.rowId, { type: type.id as LedgerTypeId })}
+                  >
+                    {type.labelMy}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="note-ledger-delete"
+                aria-label="ဒီစာရင်းကြောင်း ဖျက်မယ်"
+                onClick={() => update(opening, rows.filter((r) => r.rowId !== row.rowId))}
+              >
+                ×
+              </button>
+            </div>
+            <div className="note-ledger-row-main">
+              <input
+                ref={(el) => {
+                  if (el && focusRowId === row.rowId) {
+                    el.focus();
+                    setFocusRowId(null);
+                  }
+                }}
+                value={row.description}
+                onChange={(e) => patchRow(row.rowId, { description: e.target.value })}
+                placeholder="အကြောင်းအရာ — ဥပမာ ဆန်ရောင်း"
+                aria-label="အကြောင်းအရာ"
+              />
+              <label className="note-ledger-amount">
+                <span>Ks</span>
+                <input
+                  value={row.amount}
+                  onChange={(e) => patchRow(row.rowId, { amount: e.target.value })}
+                  inputMode="decimal"
+                  placeholder="0"
+                  aria-label="ပမာဏ"
+                />
+              </label>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <button type="button" className="note-ledger-add" onClick={addRow}>＋ စာရင်းထည့်မယ်</button>
+    </section>
+  );
+}
+
 export default function NoteBlockEditor({ content, onChange, onAttachClick, onVoiceClick, listening, registerInsertText, autoFocus }: Props) {
   const [blocks, setBlocks] = useState<NoteBlock[]>(() => parseNoteBlocks(content));
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -134,7 +334,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     const lineToBlock = new Map<number, string>();
     for (const b of blocks) {
       lineToBlock.set(line, b.id);
-      line += b.type === "code" ? b.text.split("\n").length + 2 : 1;
+      line += (b.type === "code" || b.type === "ledger") ? b.text.split("\n").length + 2 : 1;
     }
     for (const calc of evaluateNoteCalculations(md)) {
       const id = lineToBlock.get(calc.line);
@@ -200,7 +400,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     let line = 0;
     for (const b of next) {
       if (b.id === block.id) break;
-      line += b.type === "code" ? b.text.split("\n").length + 2 : 1;
+      line += (b.type === "code" || b.type === "ledger") ? b.text.split("\n").length + 2 : 1;
     }
     const calc = calcs.find((c) => c.line === line);
     if (calc?.answered && calc.stale) {
@@ -315,6 +515,12 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     if (index === 0) return;
     e.preventDefault();
     const prev = current[index - 1];
+    if (prev.type === "ledger") {
+      // Structured ledger rows are edited in their own fields; never merge
+      // following prose into the ledger storage text.
+      e.preventDefault();
+      return;
+    }
     if (prev.type === "divider") {
       emit(current.filter((b) => b.id !== prev.id));
       focusBlock(block.id, false);
@@ -350,7 +556,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     if (!id) return;
     const current = syncBlockText(id);
     const me = current.find((b) => b.id === id);
-    if (!me) return;
+    if (!me || me.type === "ledger") return;
     const nextType = me.type === type ? "p" : type;
     emit(current.map((b) => (b.id === id ? { ...b, type: nextType, checked: nextType === "check" ? !!b.checked : undefined } : b)));
     focusBlock(id);
@@ -375,11 +581,26 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     focusBlock(fresh.id, false);
   }
 
+  function insertLedger() {
+    const id = focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
+    const current = id ? syncBlockText(id) : blocksRef.current;
+    const index = id ? current.findIndex((b) => b.id === id) : current.length - 1;
+    const ledger = newBlock("ledger", serializeLedger(0, []));
+    const fresh = newBlock("p");
+    const focused = current[index];
+    if (focused && focused.type === "p" && !focused.text.trim()) {
+      emit([...current.slice(0, index), ledger, fresh, ...current.slice(index + 1)]);
+    } else {
+      emit([...current.slice(0, index + 1), ledger, fresh, ...current.slice(index + 1)]);
+    }
+    setFocusedId(ledger.id);
+  }
+
   // Voice dictation appends into the focused (or last) block.
   useEffect(() => {
     registerInsertText((text: string) => {
       const current = blocksRef.current;
-      const target = current.find((b) => b.id === focusedId) || [...current].reverse().find((b) => b.type !== "divider");
+      const target = current.find((b) => b.id === focusedId && b.type !== "ledger" && b.type !== "divider") || [...current].reverse().find((b) => b.type !== "divider" && b.type !== "ledger");
       if (!target) return;
       const el = refs.current.get(target.id);
       const merged = target.text ? `${target.text} ${text}` : text;
@@ -392,7 +613,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
 
   useEffect(() => {
     if (!autoFocus) return;
-    const first = blocksRef.current.find((b) => b.type !== "divider");
+    const first = blocksRef.current.find((b) => b.type !== "divider" && b.type !== "ledger");
     if (first) focusBlock(first.id, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -408,6 +629,20 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
           else numberCounter = 0;
           const calc = calculations.get(block.id);
           const showCalcChip = calc && (block.text.trim().endsWith("=") || calc.stale);
+          if (block.type === "ledger") {
+            return (
+              <div key={block.id} className="note-block ledger" onFocus={() => setFocusedId(block.id)}>
+                <LedgerBlock
+                  text={block.text}
+                  onChange={(text) => {
+                    const current = blocksRef.current;
+                    emit(current.map((b) => (b.id === block.id ? { ...b, text } : b)));
+                  }}
+                  onRemove={() => emit(blocksRef.current.filter((b) => b.id !== block.id))}
+                />
+              </div>
+            );
+          }
           if (block.type === "divider") {
             return (
               <div key={block.id} className="note-block divider">
@@ -507,6 +742,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         <button className={focusedType === "check" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("check")} aria-label="Checklist">☑ Task</button>
         <button className={focusedType === "quote" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("quote")} aria-label="Quote">❝</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={insertDivider} aria-label="Divider">—</button>
+        <button className={focusedType === "ledger" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={insertLedger}>🧾 စာရင်း</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onAttachClick}>📎 File</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onVoiceClick} className={listening ? "active" : ""}>{listening ? "● နားထောင်နေသည်" : "🎙 Voice"}</button>
       </div>
