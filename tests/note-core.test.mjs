@@ -17,6 +17,16 @@ import {
   ledgerToCsv,
   parseNoteBlocks,
   serializeNoteBlocks,
+  normalizeDateInput,
+  normalizeTimeInput,
+  extractLedgerBlock,
+  parseHr,
+  serializeHr,
+  summarizeHr,
+  hrEntryHours,
+  hrToTsv,
+  hrToCsv,
+  extractHrBlock,
 } from "../lib/note-core.mjs";
 
 test("12-5= calculates inline", () => {
@@ -162,5 +172,83 @@ test("ledger block round-trips through note blocks", () => {
   const md = "## စာရင်းဇယား\n\n```ledger\n@opening|0\n2026-12-16|income|လစာ|500000\n```\n\nမှတ်ချက်";
   const blocks = parseNoteBlocks(md);
   assert.deepEqual(blocks.map((b) => b.type), ["h2", "p", "ledger", "p", "p"]);
+  assert.equal(serializeNoteBlocks(blocks), md);
+});
+
+test("forgiving date and time entry normalize for sheet cells", () => {
+  assert.equal(normalizeDateInput("20261216"), "2026-12-16");
+  assert.equal(normalizeDateInput("16/12/2026"), "2026-12-16");
+  assert.equal(normalizeDateInput("2026-12-16"), "2026-12-16");
+  assert.equal(normalizeTimeInput("9"), "09:00");
+  assert.equal(normalizeTimeInput("930"), "09:30");
+  assert.equal(normalizeTimeInput("17.5"), "17:05");
+  assert.equal(normalizeTimeInput(""), "");
+});
+
+test("AI-written ledger block extracts normalized, junk rejected", () => {
+  const reply = "စာရင်းရေးပေးထားပါတယ်\n```ledger\n@opening|1000\n2026-12-16|sale|ဆန်ရောင်း|250000\n```";
+  assert.equal(extractLedgerBlock(reply), "@opening|1000\n2026-12-16|sale|ဆန်ရောင်း|250000");
+  assert.equal(extractLedgerBlock("no table here"), null);
+  assert.equal(extractLedgerBlock("```ledger\n@opening|0\n```"), null);
+});
+
+test("HR hours: break deducted, overtime split, overnight shift", () => {
+  const day = hrEntryHours({ date: "2026-12-16", name: "အောင်", clockIn: "09:00", clockOut: "18:00", breakMinutes: "60", note: "" }, 8);
+  assert.equal(day.worked, 8);
+  assert.equal(day.overtime, 0);
+  const long = hrEntryHours({ date: "2026-12-16", name: "အောင်", clockIn: "09:00", clockOut: "19:30", breakMinutes: "30", note: "" }, 8);
+  assert.equal(long.worked, 10);
+  assert.equal(long.regular, 8);
+  assert.equal(long.overtime, 2);
+  const night = hrEntryHours({ date: "2026-12-16", name: "အောင်", clockIn: "22:00", clockOut: "06:00", breakMinutes: "0", note: "" }, 8);
+  assert.equal(night.worked, 8);
+  const incomplete = hrEntryHours({ date: "2026-12-16", name: "အောင်", clockIn: "09:00", clockOut: "", breakMinutes: "", note: "" }, 8);
+  assert.equal(incomplete.complete, false);
+});
+
+test("HR salary: daily prorated + OT, monthly divided by workdays, hourly", () => {
+  const text = [
+    "@standard|8",
+    "@otrate|1.5",
+    "@workdays|26",
+    "@salary|အောင်အောင်|daily|20000",
+    "@salary|မေမေ|monthly|520000",
+    "@salary|ကိုကို|hourly|3000",
+    "2026-12-15|အောင်အောင်|09:00|19:00|60|", // 9h = 8 + 1 OT -> 20000 + 2500*1.5
+    "2026-12-16|အောင်အောင်|09:00|13:00|0|", // 4h half day -> 10000
+    "2026-12-16|မေမေ|09:00|17:00|0|", // 8h -> 520000/26 = 20000
+    "2026-12-16|ကိုကို|09:00|18:00|60|", // 8h -> 24000
+  ].join("\n");
+  const parsed = parseHr(text);
+  assert.equal(parsed.entries.length, 4);
+  assert.equal(parsed.salaries.length, 3);
+  const summary = summarizeHr(parsed.settings, parsed.salaries, parsed.entries);
+  const byName = Object.fromEntries(summary.employees.map((e) => [e.name, e]));
+  assert.equal(byName["အောင်အောင်"].days, 2);
+  assert.equal(byName["အောင်အောင်"].workedHours, 13);
+  assert.equal(byName["အောင်အောင်"].overtimeHours, 1);
+  assert.equal(byName["အောင်အောင်"].pay, 23750 + 10000);
+  assert.equal(byName["မေမေ"].pay, 20000);
+  assert.equal(byName["ကိုကို"].pay, 24000);
+  assert.equal(summary.totalPay, 33750 + 20000 + 24000);
+  // round-trip keeps every line readable
+  assert.equal(serializeHr(parsed.settings, parsed.salaries, parsed.entries), text);
+});
+
+test("HR copy text has attendance rows and salary summary", () => {
+  const parsed = parseHr("@salary|အောင်အောင်|daily|20000\n2026-12-16|အောင်အောင်|09:00|17:30|30|ပုံမှန်");
+  const tsv = hrToTsv(parsed.settings, parsed.salaries, parsed.entries);
+  assert.match(tsv, /2026-12-16\tအောင်အောင်\t09:00\t17:30\t30\t8\t0\tပုံမှန်/);
+  assert.match(tsv, /အောင်အောင်\tနေ့စာ\t20000\t1\t8\t0\t20000/);
+  assert.match(hrToCsv(parsed.settings, parsed.salaries, parsed.entries), /"2026-12-16","အောင်အောင်"/);
+  const extracted = extractHrBlock("ရေးပေးထားပါတယ်\n```hr\n@salary|မေမေ|monthly|600000\n2026-12-16|မေမေ|9|17|0|\n```");
+  assert.match(extracted, /2026-12-16\|မေမေ\|09:00\|17:00\|0\|/);
+  assert.equal(extractHrBlock("nothing"), null);
+});
+
+test("hr block round-trips through note blocks beside prose", () => {
+  const md = "ဒီလ ဝန်ထမ်းစာရင်း\n\n```hr\n@standard|8\n@otrate|1.5\n@workdays|26\n@salary|အောင်အောင်|daily|20000\n2026-12-16|အောင်အောင်|09:00|17:00|0|\n```\n\nမှတ်ချက်";
+  const blocks = parseNoteBlocks(md);
+  assert.deepEqual(blocks.map((b) => b.type), ["p", "p", "hr", "p", "p"]);
   assert.equal(serializeNoteBlocks(blocks), md);
 });

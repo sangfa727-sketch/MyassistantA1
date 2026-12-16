@@ -10,8 +10,12 @@ import {
   NOTE_TEMPLATES,
   backlinksFor,
   evaluateNoteCalculations,
+  extractHrBlock,
+  extractLedgerBlock,
   extractTasks,
   formatNumber,
+  ledgerToday,
+  parseHr,
   parseLedger,
   noteTitleFromContent,
   readingMinutes,
@@ -19,6 +23,7 @@ import {
   reminderAtOffset,
   reminderPresets,
   searchNotes,
+  summarizeHr,
   summarizeLedger,
   toggleTaskLine,
   wordCount,
@@ -386,7 +391,7 @@ export default function NoteWorkspace({
     return String(data.reply);
   }
 
-  async function aiAction(kind: "summarize" | "improve" | "expand" | "translate" | "tasks" | "ideas") {
+  async function aiAction(kind: "summarize" | "improve" | "expand" | "translate" | "tasks" | "ideas" | "ledger" | "hr") {
     if (!draft || aiBusy) return;
     const text = draft.content.trim();
     if (!text) {
@@ -400,15 +405,45 @@ export default function NoteWorkspace({
       translate: "အောက်ပါ note ကို မြန်မာဖြစ်ရင် English၊ English ဖြစ်ရင် မြန်မာ ဘာသာပြန်ပေးပါ။ ဘာသာပြန်စာပဲ ပေးပါ။",
       tasks: "အောက်ပါ note ထဲက လုပ်စရာများကို '- [ ] task' ပုံစံ checklist အဖြစ်သာ ထုတ်ပေးပါ။",
       ideas: "အောက်ပါ note အကြောင်းအရာနဲ့ ပတ်သက်ပြီး အကြံဉာဏ်အသစ် ၅ ခု မြန်မာလို ပေးပါ။",
+      ledger: `အောက်ပါ note ထဲက ငွေကြေးစာရင်းများကို accounting ledger အဖြစ် ထုတ်ပေးပါ။ ရှင်းပြစာ လုံးဝမရေးဘဲ အောက်ပါ format အတိအကျသာ ပြန်ပေးပါ:
+\`\`\`ledger
+@opening|0
+YYYY-MM-DD|type|အကြောင်းအရာ|amount
+\`\`\`
+type က income (ဝင်ငွေ), out (ထွက်ငွေ), purchase (အဝယ်), sale (အရောင်း), expense (အသုံးစရိတ်) ထဲက တစ်ခုသာ ဖြစ်ရမယ်။ ရက်စွဲ မပါရင် ဒီနေ့ ${ledgerToday()} သုံးပါ။ amount က ကိန်းဂဏန်းသက်သက် (comma မပါ)။ note ထဲမှာ မပါတဲ့ စာရင်းကို မတီထွင်ပါနဲ့။ ရှိပြီးသား ledger block ကို ပြန်မထည့်ပါနဲ့။`,
+      hr: `အောက်ပါ note ထဲက ဝန်ထမ်း အလုပ်ချိန်/လစာ အချက်အလက်များကို HR table အဖြစ် ထုတ်ပေးပါ။ ရှင်းပြစာ လုံးဝမရေးဘဲ အောက်ပါ format အတိအကျသာ ပြန်ပေးပါ:
+\`\`\`hr
+@standard|8
+@otrate|1.5
+@workdays|26
+@salary|အမည်|daily|20000
+YYYY-MM-DD|အမည်|09:00|17:00|30|
+\`\`\`
+@salary mode က monthly (လစာ), daily (နေ့စာ), hourly (နာရီကြေး) ထဲက တစ်ခုသာ။ entry က ရက်စွဲ|အမည်|အလုပ်ဝင် HH:MM|အလုပ်ထွက် HH:MM|နားချိန် မိနစ်|မှတ်ချက်။ ရက်စွဲ မပါရင် ဒီနေ့ ${ledgerToday()} သုံးပါ။ note ထဲမှာ မပါတာကို မတီထွင်ပါနဲ့။`,
     };
     const titles: Record<typeof kind, string> = {
       summarize: "A1 အတိုချုံး", improve: "A1 ပြင်ရေးထားသည်", expand: "A1 ချဲ့ရေးထားသည်",
       translate: "A1 ဘာသာပြန်", tasks: "A1 ထုတ်ပေးသော Tasks", ideas: "A1 အကြံဉာဏ်များ",
+      ledger: "A1 စာရင်းဇယား", hr: "A1 ဝန်ထမ်းစာရင်း",
     };
     setAiBusy(true);
     setAiResult(null);
     try {
       const reply = await callA1(`${instructions[kind]}\n\n--- NOTE: ${draft.title || "Untitled"} ---\n${text.slice(0, 6000)}`);
+      if (kind === "ledger" || kind === "hr") {
+        // Validate before touching the note: only a well-formed table
+        // block lands in the sheet, never raw AI prose or symbols.
+        const block = kind === "ledger" ? extractLedgerBlock(reply) : extractHrBlock(reply);
+        if (!block) {
+          setNotice(kind === "ledger"
+            ? "A1 က စာရင်းဇယား ပုံစံမှန်အောင် မထုတ်နိုင်ပါ။ Note ထဲမှာ ပမာဏနဲ့ အကြောင်းအရာ ပိုရှင်းအောင် ရေးပြီး ပြန်စမ်းပါ။"
+            : "A1 က ဝန်ထမ်းစာရင်း ပုံစံမှန်အောင် မထုတ်နိုင်ပါ။ အမည်၊ ဝင်ချိန်၊ ထွက်ချိန် ပိုရှင်းအောင် ရေးပြီး ပြန်စမ်းပါ။");
+          return;
+        }
+        updateDraft({ content: `${draft.content.replace(/\s+$/, "")}\n\n\`\`\`${kind}\n${block}\n\`\`\`\n` });
+        setNotice(kind === "ledger" ? "🧾 စာရင်းဇယားကို note ထဲ ထည့်ပြီးပါပြီ။" : "👥 ဝန်ထမ်းစာရင်းကို note ထဲ ထည့်ပြီးပါပြီ။");
+        return;
+      }
       setAiResult({ title: titles[kind], text: reply });
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "A1 AI အကူအညီ မရပါ။");
@@ -804,15 +839,25 @@ export default function NoteWorkspace({
               const calcs = evaluateNoteCalculations(note.content);
               const tasks = extractTasks(note.content);
               const ledgerMatch = note.content.match(/```ledger\n([\s\S]*?)\n```/);
-              const ledgerPreview = ledgerMatch
-                ? (() => {
-                    const parsed = parseLedger(ledgerMatch[1]);
-                    const summary = summarizeLedger(parsed.openingBalance, parsed.entries);
-                    return `🧾 စာရင်း ${parsed.entries.length} ကြောင်း • လက်ကျန် ${formatNumber(summary.balance)} Ks`;
-                  })()
-                : "";
+              const hrMatch = note.content.match(/```hr\n([\s\S]*?)\n```/);
+              const tablePreview = [
+                ledgerMatch
+                  ? (() => {
+                      const parsed = parseLedger(ledgerMatch[1]);
+                      const summary = summarizeLedger(parsed.openingBalance, parsed.entries);
+                      return `🧾 စာရင်း ${parsed.entries.length} ကြောင်း • လက်ကျန် ${formatNumber(summary.balance)} Ks`;
+                    })()
+                  : "",
+                hrMatch
+                  ? (() => {
+                      const parsed = parseHr(hrMatch[1]);
+                      const summary = summarizeHr(parsed.settings, parsed.salaries, parsed.entries);
+                      return `👥 ဝန်ထမ်း ${summary.employees.length} ယောက် • လစာ ${formatNumber(Math.round(summary.totalPay))} Ks`;
+                    })()
+                  : "",
+              ].filter(Boolean).join("  ");
               const cleanSnippet = (snippet || "")
-                .replace(/```ledger|```|@opening\|[^\s]*/g, " ")
+                .replace(/```(ledger|hr)|```|@(opening|standard|otrate|workdays|salary)\|[^\s]*/g, " ")
                 .replace(/\|/g, " • ")
                 .replace(/\s+/g, " ")
                 .trim();
@@ -830,7 +875,7 @@ export default function NoteWorkspace({
                   )}
                   <button className="note-card-main" onClick={() => void openNote(note)}>
                     <strong>{note.pinned ? "📌 " : ""}{note.favorite ? "⭐ " : ""}{note.title || noteTitleFromContent(note.content)}</strong>
-                    <span>{ledgerPreview || cleanSnippet || note.content.replace(/```ledger[\s\S]*?```/g, "🧾 စာရင်းဇယား").replace(/\s+/g, " ").slice(0, 120) || "အလွတ် note"}</span>
+                    <span>{tablePreview || cleanSnippet || note.content.replace(/```ledger[\s\S]*?```/g, "🧾 စာရင်းဇယား").replace(/```hr[\s\S]*?```/g, "👥 ဝန်ထမ်းစာရင်း").replace(/\s+/g, " ").slice(0, 120) || "အလွတ် note"}</span>
                     <small>
                       {category ? `${category.icon} ${category.nameMy || category.name} • ` : ""}
                       {fmtDate(note.updatedAt)}
@@ -965,6 +1010,8 @@ export default function NoteWorkspace({
                     <button disabled={aiBusy} onClick={() => void aiAction("translate")}>ဘာသာပြန်</button>
                     <button disabled={aiBusy} onClick={() => void aiAction("tasks")}>Tasks ထုတ်</button>
                     <button disabled={aiBusy} onClick={() => void aiAction("ideas")}>အကြံဉာဏ်</button>
+                    <button disabled={aiBusy} onClick={() => void aiAction("ledger")}>🧾 စာရင်းထုတ်</button>
+                    <button disabled={aiBusy} onClick={() => void aiAction("hr")}>👥 HR ထုတ်</button>
                   </div>
                   {aiBusy && <p>A1 စဉ်းစားနေပါတယ်…</p>}
                   {aiResult && (
