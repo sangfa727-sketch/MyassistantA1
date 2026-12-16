@@ -25,6 +25,7 @@ import {
   ledgerToday,
   normalizeDateInput,
   normalizeTimeInput,
+  numberDeleteRanges,
   parseHr,
   parseLedger,
   parseLedgerAmount,
@@ -868,7 +869,14 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
   const [selectedKeys, setSelectedKeys] = useState<string[] | null>(null);
   const [numRects, setNumRects] = useState<{ key: string; left: number; top: number; width: number; height: number }[]>([]);
   const [numBarMsg, setNumBarMsg] = useState<string | null>(null);
+  // Where the total will land. The user places it by tapping anywhere
+  // in the sheet while selecting numbers (a blinking marker shows the
+  // spot); it starts at the cursor place held before the first number
+  // was tapped, so "put the cursor there, then pick numbers" works too.
+  const [answerCursor, setAnswerCursor] = useState<{ blockId: string; offset: number } | null>(null);
+  const [numCaretRect, setNumCaretRect] = useState<{ left: number; top: number; height: number } | null>(null);
   const savedCursorRef = useRef<{ blockId: string; offset: number } | null>(null);
+  const caretBeforeTapRef = useRef<{ blockId: string; offset: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, HTMLElement>());
   const lastEmitted = useRef(content);
@@ -944,36 +952,86 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     return tokens;
   }
 
-  // Tap (or long-press) on a number in prose -> compact in-app menu:
-  // ရွေးမယ် / အကုန်ရွေး / Copy / Cut. Typing dismisses it, so editing
-  // the number itself is never blocked.
+  // Tap (or long-press) directly ON a number in prose -> compact
+  // in-app menu: ရွေးမယ် / အကုန်ရွေး / Copy / Cut. Typing dismisses
+  // it, so editing the number itself is never blocked. Placing the
+  // cursor beside or between numbers is NOT a number tap — the user
+  // may just want to type there — so the menu only opens when the
+  // point lands inside the number's own rendered rect, never from a
+  // caret offset sitting on the number's start/end boundary.
   function handleNumberTap(block: NoteBlock, x: number, y: number): boolean {
     if (selectedKeys !== null) return false;
     const el = refs.current.get(block.id);
     if (!el) return false;
     const offset = offsetFromPoint(el, x, y);
-    if (offset === null) return false;
-    const token = findNumberTokens(el.textContent || "").find(
-      (t) => offset >= t.start && offset <= t.end
-    );
+    const token = findNumberTokens(el.textContent || "").find((t) => {
+      const range = rangeForOffsets(el, t.start, t.end);
+      if (!range) return false;
+      for (const r of range.getClientRects()) {
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+      }
+      return false;
+    });
     if (!token) {
+      // Tapping plain prose (or beside/between numbers) is the user
+      // placing their cursor — remember it as the answer spot, close
+      // any open number menu, and leave typing completely unblocked.
+      if (offset !== null) savedCursorRef.current = { blockId: block.id, offset };
       setNumMenu(null);
       return false;
     }
-    savedCursorRef.current = { blockId: block.id, offset };
+    // The answer spot is the cursor place the user held BEFORE tapping
+    // this number (captured on pointerdown, before the tap moved the
+    // caret). Only when there was no such place — or it sat inside this
+    // very number — does the answer default to right after the number.
+    const before = caretBeforeTapRef.current;
+    const beforeInsideToken =
+      before && before.blockId === block.id && before.offset > token.start && before.offset < token.end;
+    savedCursorRef.current =
+      before && !beforeInsideToken ? before : { blockId: block.id, offset: token.end };
     setNumMenu({ token: { blockId: block.id, ...token }, x, y });
     return true;
+  }
+
+  // Remember the caret place just before a tap moves it, so a cursor
+  // the user deliberately placed stays the answer spot.
+  function captureCaretBeforeTap() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.anchorNode) return;
+    for (const b of blocksRef.current) {
+      if (!isTextBlock(b)) continue;
+      const el = refs.current.get(b.id);
+      if (!el || !el.contains(sel.anchorNode)) continue;
+      const before = sel.getRangeAt(0).cloneRange();
+      before.selectNodeContents(el);
+      before.setEnd(sel.anchorNode, sel.anchorOffset);
+      caretBeforeTapRef.current = { blockId: b.id, offset: before.toString().length };
+      return;
+    }
+  }
+
+  // While selecting numbers, tapping anywhere in the sheet moves the
+  // answer spot there — selection stays untouched.
+  function placeAnswerCursor(block: NoteBlock, x: number, y: number) {
+    const el = refs.current.get(block.id);
+    if (!el) return;
+    const text = el.textContent || "";
+    const offset = offsetFromPoint(el, x, y);
+    setAnswerCursor({ blockId: block.id, offset: offset === null ? text.length : offset });
+    setNumBarMsg(null);
   }
 
   function enterNumSelect(all: boolean) {
     const tokens = scanNumTokens();
     setNumTokens(tokens);
-    setNumBarMsg(null);
+    setNumBarMsg("အဖြေပေါ်ချင်တဲ့နေရာကို ထောက်ပြီး cursor ချပါ");
+    setAnswerCursor(savedCursorRef.current);
     setSelectedKeys(
       all ? tokens.map(numTokenKey) : numMenu ? [numTokenKey(numMenu.token)] : []
     );
     setNumMenu(null);
-    // Hide the keyboard while picking numbers; cursor place is saved.
+    // Hide the keyboard while picking numbers; the answer spot is kept
+    // and shown with a blinking marker the user can move by tapping.
     (document.activeElement as HTMLElement | null)?.blur?.();
   }
 
@@ -982,6 +1040,8 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     setNumTokens([]);
     setNumRects([]);
     setNumBarMsg(null);
+    setAnswerCursor(null);
+    setNumCaretRect(null);
   }
 
   function toggleNumToken(token: NumTokenRef) {
@@ -1017,6 +1077,27 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         }
       }
       setNumRects(rects);
+      // Blinking marker at the answer spot the user tapped.
+      const spot = answerCursor;
+      const spotEl = spot ? refs.current.get(spot.blockId) : null;
+      if (spot && spotEl) {
+        const text = spotEl.textContent || "";
+        const at = Math.min(spot.offset, text.length);
+        const range = rangeForOffsets(spotEl, at, at);
+        const r = range?.getBoundingClientRect();
+        if (r && (r.height > 0 || text.length === 0)) {
+          const lineHeight = parseFloat(getComputedStyle(spotEl).lineHeight) || 22;
+          setNumCaretRect({
+            left: r.left - wrapRect.left - 1,
+            top: r.top - wrapRect.top + Math.max(0, ((r.height || lineHeight) - lineHeight) / 2),
+            height: lineHeight,
+          });
+        } else {
+          setNumCaretRect(null);
+        }
+      } else {
+        setNumCaretRect(null);
+      }
     }
     const raf = requestAnimationFrame(measure);
     window.addEventListener("resize", measure);
@@ -1025,7 +1106,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
       window.removeEventListener("resize", measure);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedKeys === null, numTokens]);
+  }, [selectedKeys === null, numTokens, answerCursor]);
 
   // Escape closes the menu / leaves select mode; scrolling closes the
   // floating menu so it never detaches from its number.
@@ -1085,11 +1166,12 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     placeCursorAtOffset(el, token.start);
   }
 
-  // The total lands where the typing cursor was when the first number
-  // was tapped. If that cursor sat inside a number, the answer goes
-  // right after that number instead of splitting it.
-  function insertAnswerAtCursor(display: string) {
-    const cursor = savedCursorRef.current;
+  // The total lands at the answer spot the user placed: the place they
+  // tapped in the sheet while selecting, or the cursor place they held
+  // before tapping the first number. If that spot sits inside a
+  // number, the answer goes right after that number, never splitting it.
+  function insertAnswerAtCursor(display: string, spot?: { blockId: string; offset: number } | null) {
+    const cursor = spot ?? answerCursor ?? savedCursorRef.current;
     const current = blocksRef.current;
     let target =
       (cursor && current.find((b) => b.id === cursor.blockId && isTextBlock(b))) || null;
@@ -1132,9 +1214,49 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
       );
       return;
     }
+    const spot = answerCursor ?? savedCursorRef.current;
     exitNumSelect();
     // Let contentEditable switch back on before inserting + focusing.
-    requestAnimationFrame(() => insertAnswerAtCursor(result.display));
+    requestAnimationFrame(() => insertAnswerAtCursor(result.display, spot));
+  }
+
+  // Delete every selected number (select-all included) in one tap,
+  // eating one neighbouring space each so the prose stays clean.
+  function deleteSelectedNumbers() {
+    if (selectedKeys === null) return;
+    const chosen = numTokens.filter((t) => selectedKeys.includes(numTokenKey(t)));
+    if (!chosen.length) return;
+    const byBlock = new Map<string, NumTokenRef[]>();
+    for (const token of chosen) {
+      const list = byBlock.get(token.blockId) || [];
+      list.push(token);
+      byBlock.set(token.blockId, list);
+    }
+    let cursorSpot: { blockId: string; offset: number } | null = null;
+    for (const [blockId, tokens] of byBlock) {
+      const el = refs.current.get(blockId);
+      if (!el) continue;
+      const ranges = numberDeleteRanges(el.textContent || "", tokens);
+      for (const range of ranges) {
+        const domRange = rangeForOffsets(el, range.start, range.end);
+        if (domRange) domRange.deleteContents();
+      }
+      if (!(el.textContent || "").trim()) el.innerHTML = "";
+      syncBlockText(blockId);
+      if (!cursorSpot && ranges.length) {
+        cursorSpot = { blockId, offset: ranges[ranges.length - 1].start };
+      }
+    }
+    exitNumSelect();
+    setBlocks([...blocksRef.current]);
+    // Land the typing cursor where the first deleted number was.
+    if (cursorSpot) {
+      const spot = cursorSpot;
+      requestAnimationFrame(() => {
+        const el = refs.current.get(spot.blockId);
+        if (el) placeCursorAtOffset(el, Math.min(spot.offset, (el.textContent || "").length));
+      });
+    }
   }
 
   function handleInput(block: NoteBlock) {
@@ -1532,7 +1654,16 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
                   if (numMenu) setNumMenu(null);
                   handleInput(block);
                 }}
+                onPointerDown={() => {
+                  if (!numSelectActive) captureCaretBeforeTap();
+                }}
                 onClick={(e) => {
+                  if (numSelectActive) {
+                    // Tapping the sheet while selecting only moves the
+                    // answer spot; number highlights handle toggling.
+                    placeAnswerCursor(block, e.clientX, e.clientY);
+                    return;
+                  }
                   if (window.getSelection()?.isCollapsed === false) return;
                   handleNumberTap(block, e.clientX, e.clientY);
                 }}
@@ -1579,6 +1710,13 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
 
       {numSelectActive && (
         <div className="note-num-overlay" aria-hidden="false">
+          {numCaretRect && (
+            <span
+              className="note-num-caret"
+              aria-hidden="true"
+              style={{ left: numCaretRect.left, top: numCaretRect.top, height: numCaretRect.height }}
+            />
+          )}
           {numRects.map((rect, i) => {
             const token = numTokens.find((t) => numTokenKey(t) === rect.key);
             if (!token) return null;
@@ -1631,13 +1769,13 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
           <div className="note-num-bar-info" aria-live="polite">
             <strong>
               {chosenTokens.length > 0
-                ? `ကိန်း ${chosenTokens.length} ခု ရွေးထားတယ်`
-                : "ကိန်းတွေကို နှိပ်ပြီး ရွေးပါ"}
+                ? `ကိန်း ${chosenTokens.length} ခု`
+                : "ကိန်းရွေးပါ"}
             </strong>
             <span>
               {numBarMsg ||
                 (chosenTokens.length === 1
-                  ? "နောက်ထပ် ကိန်းတစ်ခု ထပ်နှိပ်ပြီး ရွေးပါ"
+                  ? "နောက်ထပ် ကိန်းတစ်ခု ထပ်ရွေးပါ"
                   : chosenTokens.map((t) => formatNumber(t.value)).join(" · "))}
             </span>
           </div>
@@ -1656,6 +1794,15 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="note-num-del"
+            disabled={chosenTokens.length < 1}
+            aria-label="ရွေးထားတဲ့ ကိန်းတွေ ဖျက်မယ်"
+            onClick={deleteSelectedNumbers}
+          >
+            ⌫ ဖျက်
+          </button>
           <button type="button" className="note-num-close" aria-label="ကိန်းရွေးတာ ပိတ်မယ်" onClick={exitNumSelect}>
             ✕
           </button>

@@ -27,6 +27,10 @@ export function computeNumberSelection(
   values: number[],
   op: string
 ): { ok: true; value: number; display: string } | { ok: false; error: string };
+export function numberDeleteRanges(
+  text: string,
+  tokens: { start: number; end: number }[]
+): { start: number; end: number }[];
 export function evaluateNoteCalculations(content: string): NoteCalculation[];
 export function calculationForLine(content: string, lineIndex: number): NoteCalculation | null;
 export function extractTasks(content: string): NoteTask[];
