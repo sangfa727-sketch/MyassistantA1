@@ -886,7 +886,26 @@ button.note-stat{cursor:pointer}
 .note-color-row{flex:0 0 auto;align-items:center;padding:0 2px}
 .note-color-row button{width:19px;height:19px}
 .note-title-input{font-size:23px;line-height:1.55;padding:10px 2px 6px;width:100%}
-.note-blocks-wrap{display:flex;flex-direction:column;flex:1}
+.note-blocks-wrap{display:flex;flex-direction:column;flex:1;position:relative}
+/* Tap-a-number: menu, multi-select highlights, operator bar */
+.note-num-menu{position:fixed;z-index:60;display:flex;gap:2px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 14px 36px rgba(2,6,23,.38);animation:note-num-pop .16s ease}
+@keyframes note-num-pop{from{opacity:0;transform:translateY(4px) scale(.97)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.note-num-menu{animation:none}}
+.note-num-menu button{border:0;background:transparent;color:var(--text);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:750;cursor:pointer;white-space:nowrap;min-height:40px}
+.note-num-menu button:active{background:rgba(101,117,245,.22)}
+.note-num-overlay{position:absolute;inset:0;z-index:3;pointer-events:none}
+.note-num-hl{position:absolute;pointer-events:auto;border:1.5px solid rgba(101,117,245,.55);background:rgba(101,117,245,.13);border-radius:7px;padding:0;cursor:pointer;transition:background .15s,border-color .15s}
+.note-num-hl.selected{border-color:var(--accent);background:rgba(101,117,245,.34)}
+.note-num-badge{position:absolute;top:-9px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:10.5px;font-weight:900;display:grid;place-items:center;box-shadow:0 3px 9px rgba(2,6,23,.35)}
+.note-num-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:10px;margin:0 -16px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+.note-num-bar-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.note-num-bar-info strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-num-bar-info span{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-num-ops{display:flex;gap:6px}
+.note-num-ops button{width:44px;height:44px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:21px;font-weight:850;cursor:pointer;box-shadow:0 8px 20px rgba(101,117,245,.32);transition:transform .12s,opacity .15s}
+.note-num-ops button:active{transform:scale(.94)}
+.note-num-ops button:disabled{opacity:.32;box-shadow:none;cursor:default}
+.note-num-close{flex:0 0 auto;width:40px;height:40px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-size:15px;cursor:pointer}
 .note-blocks{flex:1;min-height:38dvh;padding:8px 2px 18px}
 .note-block{display:flex;align-items:flex-start;gap:9px;padding:3px 0;border-radius:10px}
 .note-block-marker{flex:0 0 20px;text-align:center;color:var(--accent);font-weight:800;line-height:1.85;font-size:15px}
@@ -1008,41 +1027,24 @@ html[data-theme="light"] .note-calc-chip{color:#15803d}
 .note-category-filter .note-select-menu{min-width:min(300px,86vw)}
 .note-category-add{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--text);font-size:17px;font-weight:800;cursor:pointer}
 .note-category-add:active{transform:scale(.96)}
-/* Sheet tables: accounting ledger + HR (Notion-simple, in-note) */
-.note-block.ledger,.note-block.hr{display:block;padding:8px 0}
-.note-sheet{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:14px 14px 12px;box-shadow:0 10px 30px rgba(0,0,0,.1)}
-.note-sheet.ledger{border-color:rgba(20,184,166,.35)}
-.note-sheet.hr{border-color:rgba(101,117,245,.38)}
-.note-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.note-sheet-head strong{display:block;font-size:15.5px}
-.note-sheet-head small{display:block;margin-top:2px;color:var(--muted);font-size:10.5px;line-height:1.5}
-.note-sheet-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.note-sheet-actions button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;padding:7px 11px;font-size:11.5px;font-weight:800;cursor:pointer;min-height:34px}
+/* Sheet tables: accounting ledger + HR as plain tables in the note.
+   No card chrome — no border box, shadow, or filled panel. A quiet
+   title line, hairline rows, one total line underneath, so the table
+   feels like part of the note sheet itself. */
+.note-block.ledger,.note-block.hr{display:block;padding:10px 0}
+.note-sheet{margin:2px 0}
+.note-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 0 6px}
+.note-sheet-head>strong{font-size:14px;font-weight:850}
+.note-sheet-actions{display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end}
+.note-sheet-actions button{border:0;background:transparent;color:var(--muted);border-radius:8px;padding:6px 8px;font-size:11.5px;font-weight:800;cursor:pointer;min-height:32px}
+.note-sheet-actions button:hover{color:var(--text);background:rgba(127,140,255,.1)}
 .note-sheet-actions button:active{transform:scale(.97)}
 .note-sheet-actions button.danger{color:#f87171}
-.note-sheet-actions button.icon{width:34px;height:34px;min-height:34px;padding:0;font-size:16px}
-.note-sheet-summary{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:12px;padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface-2) 72%,transparent)}
-.note-sheet.ledger .note-sheet-summary{border-color:rgba(20,184,166,.35);background:rgba(20,184,166,.08)}
-.note-sheet.hr .note-sheet-summary{border-color:rgba(101,117,245,.35);background:rgba(101,117,245,.08)}
-.note-sheet-summary .main span{display:block;color:var(--muted);font-size:10.5px;font-weight:750}
-.note-sheet-summary .main strong{display:block;font-size:21px;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.note-sheet-summary .main strong small{font-size:11px;color:var(--muted);font-weight:700}
-.note-sheet-summary .side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:11.5px;font-weight:750;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.note-sheet-summary .side .in{color:#4ade80}
-.note-sheet-summary .side .out{color:#f87171}
-html[data-theme="light"] .note-sheet-summary .side .in{color:#15803d}
-html[data-theme="light"] .note-sheet-summary .side .out{color:#dc2626}
-.note-sheet-breakdown{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.note-sheet-breakdown span{border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);padding:5px 9px;font-size:10.5px;font-weight:700}
-.note-sheet-breakdown b{font-variant-numeric:tabular-nums}
-.note-sheet-breakdown .in b{color:#4ade80}
-.note-sheet-breakdown .out b{color:#f87171}
-html[data-theme="light"] .note-sheet-breakdown .in b{color:#15803d}
-html[data-theme="light"] .note-sheet-breakdown .out b{color:#dc2626}
-.note-sheet-table{margin-top:10px;border:1px solid var(--line);border-radius:14px;overflow:visible;background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.note-sheet-actions button.icon{width:32px;min-height:32px;padding:0;font-size:16px}
+.note-sheet-table{border-top:1px solid var(--line)}
 .note-sheet-cols{display:none}
-.note-sheet-empty{margin:0;padding:16px 14px;color:var(--muted);font-size:12.5px;line-height:1.65;text-align:center}
-.note-sheet-row{position:relative;display:grid;align-items:center;column-gap:8px;padding:9px 10px;border-bottom:1px solid var(--line)}
+.note-sheet-empty{margin:0;padding:12px 2px;color:var(--muted);font-size:12.5px;line-height:1.65}
+.note-sheet-row{position:relative;display:grid;align-items:center;column-gap:8px;padding:7px 2px;border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
 .note-sheet-row .cell{min-width:0;border:0;outline:0;background:transparent;color:var(--text);font:inherit;border-radius:8px}
 .note-sheet-row input.cell{height:38px;padding:0 7px;font-size:14.5px}
 .note-sheet-row input.cell:focus{background:rgba(127,140,255,.1);box-shadow:inset 0 0 0 1.5px var(--accent)}
@@ -1060,7 +1062,7 @@ html[data-theme="light"] .note-sheet-breakdown .out b{color:#dc2626}
 .ledger-row .row-meta{grid-area:meta}
 .ledger-row .date{width:106px;flex:0 0 106px;height:32px;font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .cell-type-wrap{position:relative}
-.cell-type{display:inline-flex;align-items:center;gap:6px;min-height:32px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--text);padding:5px 11px;font-size:11.5px;font-weight:800;cursor:pointer}
+.cell-type{display:inline-flex;align-items:center;gap:6px;min-height:32px;border:0;border-radius:999px;background:color-mix(in srgb,var(--surface-2) 78%,transparent);color:var(--text);padding:5px 11px;font-size:11.5px;font-weight:800;cursor:pointer}
 .cell-type i{width:8px;height:8px;border-radius:50%;background:#f87171;flex:none}
 .cell-type.in i{background:#4ade80}
 .cell-type span{color:var(--muted);font-size:9px}
@@ -1072,20 +1074,36 @@ html[data-theme="light"] .note-sheet-breakdown .out b{color:#dc2626}
 .cell-menu button i{width:8px;height:8px;border-radius:50%;background:#f87171;flex:none}
 .cell-menu button i.in{background:#4ade80}
 .cell-menu button b{margin-left:auto;color:var(--accent)}
-.note-sheet-add{display:flex;align-items:center;gap:7px;width:100%;min-height:42px;border:0;border-radius:0 0 13px 13px;background:transparent;color:var(--muted);padding:9px 12px;font-size:12.5px;font-weight:800;cursor:pointer;text-align:left}
-.note-sheet-add:hover{background:rgba(20,184,166,.09);color:var(--text)}
-.note-sheet.hr .note-sheet-add:hover{background:rgba(101,117,245,.1)}
-.note-sheet-opening{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--muted);font-size:11.5px;font-weight:750}
-.note-sheet-opening input{width:130px;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--text);padding:0 10px;font-size:13.5px;font-weight:800;text-align:right;outline:0;font-variant-numeric:tabular-nums}
-.note-sheet-opening input:focus{border-color:var(--accent)}
-/* HR row: name + worked hours lead, times sit quietly below */
+.note-sheet-adds{display:flex;gap:4px;flex-wrap:wrap}
+.note-sheet-add{display:inline-flex;align-items:center;gap:6px;min-height:40px;border:0;background:transparent;color:var(--muted);padding:8px 8px 8px 2px;font-size:12.5px;font-weight:800;cursor:pointer;text-align:left;border-radius:8px}
+.note-sheet-add:hover{color:var(--text)}
+/* One total line under the table */
+.note-sheet-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0;padding:10px 2px 2px;font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.note-sheet-total strong{color:var(--text);font-size:15.5px;font-weight:850}
+.note-sheet-total .in{color:#4ade80}
+.note-sheet-total .out{color:#f87171}
+html[data-theme="light"] .note-sheet-total .in{color:#15803d}
+html[data-theme="light"] .note-sheet-total .out{color:#dc2626}
+.note-sheet-opening{display:flex;align-items:center;gap:8px;margin-top:4px;color:var(--muted);font-size:11.5px;font-weight:750}
+.note-sheet-opening input{width:120px;height:34px;border:0;border-bottom:1.5px solid var(--line);background:transparent;color:var(--text);padding:0 6px;font-size:13.5px;font-weight:800;text-align:right;outline:0;font-variant-numeric:tabular-nums}
+.note-sheet-opening input:focus{border-bottom-color:var(--accent)}
+/* HR row: name + worked hours lead, status + times sit quietly below */
 .hr-row{grid-template-columns:minmax(0,1fr) auto 30px;grid-template-areas:"name hours del" "meta meta meta";row-gap:3px}
 .hr-row .name{grid-area:name;font-weight:700}
 .hr-row .hours{grid-area:hours;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .hr-row .hours strong{font-size:13.5px;font-variant-numeric:tabular-nums}
 .hr-row .hours small{border-radius:999px;background:rgba(245,158,11,.16);color:#f59e0b;padding:2px 7px;font-size:10px;font-weight:850}
 .hr-row .hours .muted{color:var(--muted)}
+.hr-row .hours .absent-label{color:#f87171;font-size:12px;font-weight:850}
+html[data-theme="light"] .hr-row .hours .absent-label{color:#dc2626}
+.hr-row.absent .time,.hr-row.absent .break{opacity:.35}
 .hr-row .row-meta{grid-area:meta}
+.hr-status{display:inline-flex;gap:2px;padding:2px;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:999px}
+.hr-status button{border:0;border-radius:999px;background:transparent;color:var(--muted);padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;min-height:30px;white-space:nowrap}
+.hr-status button.active{background:rgba(74,222,128,.18);color:#4ade80}
+.hr-status button.active.absent{background:rgba(248,113,113,.18);color:#f87171}
+html[data-theme="light"] .hr-status button.active{color:#15803d}
+html[data-theme="light"] .hr-status button.active.absent{color:#dc2626}
 .hr-meta .date{width:106px;flex:0 0 106px;height:32px;font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .hr-meta .time,.hr-meta .break{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 8px;border-radius:8px;color:var(--muted);font-size:11px;font-weight:750}
 .hr-meta .time:focus-within,.hr-meta .break:focus-within{background:rgba(127,140,255,.1);box-shadow:inset 0 0 0 1.5px var(--accent)}
@@ -1093,33 +1111,37 @@ html[data-theme="light"] .note-sheet-breakdown .out b{color:#dc2626}
 .hr-meta .break input{width:38px;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:13.5px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;padding:0}
 .hr-meta .time-arrow{color:var(--muted);font-size:11px}
 .hr-meta .note{flex:1;min-width:90px;height:32px;font-size:12.5px;color:var(--muted)}
-.note-hr-salary{margin-top:14px}
+/* Salary: one plain line per employee, hairline separated */
+.note-hr-salary{margin-top:16px}
 .note-hr-salary-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.note-hr-salary-head>strong{font-size:13.5px}
-.note-hr-salary-head>div{display:flex;gap:6px}
-.note-hr-salary-head button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;padding:7px 11px;font-size:11.5px;font-weight:800;cursor:pointer;min-height:34px}
-.note-hr-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;padding:11px;border:1px dashed var(--line);border-radius:14px}
+.note-hr-salary-head>strong{font-size:14px;font-weight:850}
+.note-hr-salary-head>div{display:flex;gap:2px}
+.note-hr-salary-head button{border:0;background:transparent;color:var(--muted);border-radius:8px;padding:6px 8px;font-size:11.5px;font-weight:800;cursor:pointer;min-height:32px}
+.note-hr-salary-head button:hover{color:var(--text);background:rgba(127,140,255,.1)}
+.note-hr-salary-hint{margin:4px 0 2px;color:var(--muted);font-size:11.5px;line-height:1.7}
+.note-hr-salary-hint b{color:var(--text)}
+.note-hr-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px;padding:10px 2px;border-top:1px solid color-mix(in srgb,var(--line) 72%,transparent);border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
 .note-hr-settings label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:10.5px;font-weight:750}
-.note-hr-settings input{height:38px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--text);padding:0 10px;font-size:14px;font-weight:800;text-align:center;outline:0;font-variant-numeric:tabular-nums}
-.note-hr-settings input:focus{border-color:var(--accent)}
-.note-hr-settings p{grid-column:1/-1;margin:0;color:var(--muted);font-size:11px;line-height:1.65}
-.note-hr-salary .note-sheet-empty{border:1px dashed var(--line);border-radius:14px;margin-top:10px}
-.note-hr-salary-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name result" "modes rate";gap:6px 10px;align-items:center;margin-top:8px;padding:10px 11px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.note-hr-settings input{height:38px;border:0;border-bottom:1.5px solid var(--line);background:transparent;color:var(--text);padding:0 6px;font-size:14px;font-weight:800;text-align:center;outline:0;font-variant-numeric:tabular-nums}
+.note-hr-settings input:focus{border-bottom-color:var(--accent)}
+.note-hr-settings p{grid-column:1/-1;margin:0;color:var(--muted);font-size:11px;line-height:1.7}
+.note-hr-salary-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name result" "modes modes" "rate rate";gap:7px 10px;align-items:center;padding:11px 2px;border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
 .salary-name{grid-area:name;min-width:0;height:36px;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:14.5px;font-weight:750;border-radius:8px;padding:0 7px}
 .salary-name:focus{background:rgba(127,140,255,.1);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.salary-modes{grid-area:modes;display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
-.salary-modes button{border:0;border-radius:999px;background:transparent;color:var(--muted);padding:6px 10px;font-size:11px;font-weight:800;cursor:pointer;min-height:30px;white-space:nowrap}
+.salary-modes{grid-area:modes;justify-self:start;display:inline-flex;gap:2px;padding:3px;border:1px solid color-mix(in srgb,var(--line) 85%,transparent);border-radius:999px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.salary-modes button{border:0;border-radius:999px;background:transparent;color:var(--muted);padding:7px 11px;font-size:11.5px;font-weight:800;cursor:pointer;min-height:34px;white-space:nowrap}
 .salary-modes button.active{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
-.salary-rate{grid-area:rate;display:flex;align-items:center;gap:5px;height:38px;padding:0 9px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
-.salary-rate:focus-within{border-color:var(--accent)}
-.salary-rate input{width:104px;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:14.5px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
-.salary-rate span{color:var(--muted);font-size:10.5px;font-weight:800}
+.salary-rate{grid-area:rate;justify-self:stretch;display:flex;align-items:center;gap:6px;height:40px;padding:0 6px;border-bottom:1.5px solid var(--line)}
+.salary-rate:focus-within{border-bottom-color:var(--accent)}
+.salary-rate input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:15px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.salary-rate input::placeholder{color:var(--muted);opacity:.55;font-weight:700}
+.salary-rate span{color:var(--muted);font-size:11px;font-weight:800;white-space:nowrap}
 .salary-result{grid-area:result;display:flex;flex-direction:column;align-items:flex-end;gap:1px;white-space:nowrap}
 .salary-result span{color:var(--muted);font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .salary-result strong{font-size:15.5px;font-variant-numeric:tabular-nums}
 .note-sheet button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(min-width:700px){
-  .note-sheet-cols{display:grid;align-items:center;column-gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:10.5px;font-weight:850;letter-spacing:.02em}
+  .note-sheet-cols{display:grid;align-items:center;column-gap:8px;padding:7px 2px;border-bottom:1px solid var(--line);color:var(--muted);font-size:10.5px;font-weight:850;letter-spacing:.02em}
   .note-sheet-cols .num{text-align:right}
   .ledger-cols{grid-template-columns:106px 118px minmax(0,1fr) 124px 30px}
   .ledger-row{grid-template-columns:106px 118px minmax(0,1fr) 124px 30px;grid-template-areas:"date type desc amount del";row-gap:0}
@@ -1127,29 +1149,24 @@ html[data-theme="light"] .note-sheet-breakdown .out b{color:#dc2626}
   .ledger-row .date{grid-area:date;width:auto;flex:none;height:38px}
   .ledger-row .cell-type-wrap{grid-area:type}
   .hr-cols{grid-template-columns:106px minmax(0,1fr) 86px 86px 96px 92px 30px}
-  .hr-row{grid-template-columns:106px minmax(0,1fr) 86px 86px 96px 92px 30px;grid-template-areas:"date name in out break hours del" "note note note note note note note";row-gap:2px}
+  .hr-row{grid-template-columns:106px minmax(0,1fr) 86px 86px 96px 92px 30px;grid-template-areas:"date name in out break hours del" "status status note note note note note";row-gap:2px}
   .hr-row .row-meta{display:contents}
   .hr-meta .date{grid-area:date;width:auto;flex:none;height:38px}
+  .hr-meta .hr-status{grid-area:status;justify-self:start}
   .hr-meta .time.in{grid-area:in}
   .hr-meta .time-arrow{display:none}
   .hr-meta .time.out{grid-area:out}
   .hr-meta .break{grid-area:break}
-  .hr-meta .note{grid-area:note;height:28px}
+  .hr-meta .note{grid-area:note;height:32px}
   .hr-meta .time,.hr-meta .break{height:38px;justify-content:center}
-  .note-hr-salary-row{grid-template-columns:minmax(120px,1fr) auto 150px auto;grid-template-areas:"name modes rate result"}
-  .salary-rate input{width:100%}
+  .note-hr-salary-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name result" "modes rate"}
+  .salary-rate{justify-self:end;width:220px}
 }
 @media(max-width:430px){
-  .note-hr-salary-row{grid-template-areas:"name result" "modes modes" "rate rate"}
-  .salary-modes{justify-self:start}
-  .salary-rate{justify-self:stretch}
-  .salary-rate input{flex:1;width:auto}
   .hr-row{padding-top:7px;padding-bottom:7px}
   .hr-meta{gap:5px}
-  .note-sheet{padding:12px 11px 10px}
-  .note-sheet-head{flex-direction:column}
-  .note-sheet-actions{justify-content:flex-start}
   .ledger-row{grid-template-columns:minmax(0,1fr) 112px 28px}
-  .note-hr-settings{grid-template-columns:repeat(3,minmax(0,1fr));padding:9px}
+  .note-hr-settings{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .salary-result span{white-space:normal;text-align:right}
 }
 @media(prefers-reduced-motion:reduce){.cell-menu{animation:none}.note-sheet-actions button{transition:none}}

@@ -20,6 +20,13 @@ export type SearchableNote = {
 };
 export function normalizeDigits(text: unknown): string;
 export function formatNumber(value: number): string;
+export type NumberToken = { start: number; end: number; text: string; value: number };
+export function parseNumberToken(raw: unknown): number | null;
+export function findNumberTokens(text: string): NumberToken[];
+export function computeNumberSelection(
+  values: number[],
+  op: string
+): { ok: true; value: number; display: string } | { ok: false; error: string };
 export function evaluateNoteCalculations(content: string): NoteCalculation[];
 export function calculationForLine(content: string, lineIndex: number): NoteCalculation | null;
 export function extractTasks(content: string): NoteTask[];
@@ -71,10 +78,12 @@ export type HrEntry = {
   clockOut: string;
   breakMinutes: string;
   note: string;
+  status: "present" | "absent";
 };
 export type HrEmployeeSummary = {
   name: string;
   days: number;
+  absentDays: number;
   workedHours: number;
   regularHours: number;
   overtimeHours: number;
@@ -87,16 +96,17 @@ export type HrSummary = {
   employees: HrEmployeeSummary[];
   totalHours: number;
   totalOvertimeHours: number;
+  totalAbsentDays: number;
   totalPay: number;
   settings: HrSettings;
 };
-export const HR_SALARY_MODES: { id: HrSalaryMode; labelMy: string }[];
+export const HR_SALARY_MODES: { id: HrSalaryMode; labelMy: string; unitMy: string }[];
 export function parseHr(text: string): { settings: HrSettings; salaries: HrSalary[]; entries: HrEntry[] };
 export function serializeHr(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): string;
 export function hrEntryHours(
   entry: HrEntry,
   standardHours?: number
-): { worked: number; regular: number; overtime: number; complete: boolean };
+): { worked: number; regular: number; overtime: number; complete: boolean; absent?: boolean };
 export function summarizeHr(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): HrSummary;
 export function formatHours(value: number): string;
 export function hrToTsv(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): string;

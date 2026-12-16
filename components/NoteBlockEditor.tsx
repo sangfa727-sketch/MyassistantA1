@@ -12,7 +12,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   HR_SALARY_MODES,
   LEDGER_TYPES,
+  computeNumberSelection,
   evaluateNoteCalculations,
+  findNumberTokens,
   formatHours,
   formatNumber,
   hrEntryHours,
@@ -104,6 +106,107 @@ function placeCursor(el: HTMLElement, atEnd = true) {
   sel.addRange(range);
 }
 
+// --- Tap-a-number: select / copy / cut / combine with + − × ÷ --------
+// Numbers live inside prose blocks. Offsets are in the block's rendered
+// text (textContent) space; DOM edits happen in that same space and are
+// then read back as markdown by syncBlockText, so storage never changes.
+type NumTokenRef = { blockId: string; start: number; end: number; text: string; value: number };
+const numTokenKey = (t: NumTokenRef) => `${t.blockId}:${t.start}:${t.end}`;
+const isTextBlock = (b: NoteBlock) => b.type !== "ledger" && b.type !== "hr" && b.type !== "divider";
+
+function textNodesOf(el: HTMLElement): Text[] {
+  const nodes: Text[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    nodes.push(node as Text);
+    node = walker.nextNode();
+  }
+  return nodes;
+}
+
+// Character offset (textContent space) of a tap point inside a block.
+function offsetFromPoint(el: HTMLElement, x: number, y: number): number | null {
+  const doc = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  let node: Node | null = null;
+  let nodeOffset = 0;
+  if (doc.caretRangeFromPoint) {
+    const range = doc.caretRangeFromPoint(x, y);
+    if (range) {
+      node = range.startContainer;
+      nodeOffset = range.startOffset;
+    }
+  } else if (doc.caretPositionFromPoint) {
+    const pos = doc.caretPositionFromPoint(x, y);
+    if (pos) {
+      node = pos.offsetNode;
+      nodeOffset = pos.offset;
+    }
+  }
+  if (!node || !el.contains(node)) return null;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+  let offset = 0;
+  for (const textNode of textNodesOf(el)) {
+    if (textNode === node) return offset + nodeOffset;
+    offset += (textNode.textContent || "").length;
+  }
+  return null;
+}
+
+function rangeForOffsets(el: HTMLElement, start: number, end: number): Range | null {
+  const nodes = textNodesOf(el);
+  const range = document.createRange();
+  let offset = 0;
+  let startSet = false;
+  for (const textNode of nodes) {
+    const len = (textNode.textContent || "").length;
+    if (!startSet && start <= offset + len) {
+      range.setStart(textNode, Math.max(0, start - offset));
+      startSet = true;
+    }
+    if (startSet && end <= offset + len) {
+      range.setEnd(textNode, Math.max(0, end - offset));
+      return range;
+    }
+    offset += len;
+  }
+  if (startSet) {
+    range.setEnd(el, el.childNodes.length);
+    return range;
+  }
+  return null;
+}
+
+function insertTextAtOffset(el: HTMLElement, offset: number, text: string) {
+  if (!(el.textContent || "").trim()) el.innerHTML = "";
+  const nodes = textNodesOf(el);
+  let acc = 0;
+  for (const textNode of nodes) {
+    const len = (textNode.textContent || "").length;
+    if (offset <= acc + len) {
+      const at = Math.max(0, offset - acc);
+      const data = textNode.textContent || "";
+      textNode.textContent = data.slice(0, at) + text + data.slice(at);
+      return;
+    }
+    acc += len;
+  }
+  el.appendChild(document.createTextNode(text));
+}
+
+function placeCursorAtOffset(el: HTMLElement, offset: number) {
+  el.focus();
+  const range = rangeForOffsets(el, offset, offset);
+  const sel = window.getSelection();
+  if (!range || !sel) return;
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
 let localSeq = 0;
 const newBlock = (type: NoteBlock["type"], text = ""): NoteBlock => ({
   id: `nb${Date.now()}-${++localSeq}`,
@@ -177,10 +280,10 @@ function SheetHeadActions({
   );
 }
 
-// Notion-simple accounting table inside the note sheet: one calm row per
-// entry, tap a cell to edit, "+ အသစ်ထည့်မယ်" at the bottom. The add
-// card of milestone 1 (date + five chips + fields stacked per entry) is
-// gone; type is one compact pill with a small menu.
+// Plain table inside the note sheet — no card chrome at all: a quiet
+// title line, hairline rows you tap to edit, "+ ကြောင်းထည့်" at the
+// bottom, and the balance as one line under the table. It should feel
+// like part of the note, not a separate app card.
 function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
   const initial = parseLedger(text);
   const [opening, setOpening] = useState(String(initial.openingBalance || ""));
@@ -229,10 +332,7 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
   return (
     <section className="note-sheet ledger" aria-label="စာရင်းဇယား">
       <header className="note-sheet-head">
-        <div>
-          <strong>🧾 စာရင်းဇယား</strong>
-          <small>ဝင်ငွေ • ထွက်ငွေ • အဝယ် • အရောင်း • အသုံးစရိတ်</small>
-        </div>
+        <strong>🧾 စာရင်းဇယား</strong>
         <SheetHeadActions
           copied={copied}
           confirmRemove={confirmRemove}
@@ -243,27 +343,6 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
           removeLabel="စာရင်းဇယား ဖျက်မယ်"
         />
       </header>
-
-      <div className="note-sheet-summary" aria-live="polite">
-        <div className="main">
-          <span>လက်ကျန်</span>
-          <strong>{formatNumber(summary.balance)} <small>Ks</small></strong>
-        </div>
-        <div className="side">
-          <span className="in">ဝင် +{formatNumber(summary.inflow)}</span>
-          <span className="out">ထွက် −{formatNumber(summary.outflow)}</span>
-        </div>
-      </div>
-
-      {LEDGER_TYPES.some((t) => summary.totals[t.id] !== 0) && (
-        <div className="note-sheet-breakdown" aria-label="အမျိုးအစားအလိုက် စုစုပေါင်း">
-          {LEDGER_TYPES.filter((t) => summary.totals[t.id] !== 0).map((type) => (
-            <span key={type.id} className={type.direction > 0 ? "in" : "out"}>
-              {type.labelMy} <b>{formatNumber(summary.totals[type.id])}</b>
-            </span>
-          ))}
-        </div>
-      )}
 
       <div className="note-sheet-table" role="table" aria-label="စာရင်းကြောင်းများ">
         <div className="note-sheet-cols ledger-cols" aria-hidden="true">
@@ -377,8 +456,19 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
             </div>
           );
         })}
-        <button type="button" className="note-sheet-add" onClick={addRow}>＋ အသစ်ထည့်မယ်</button>
+        <button type="button" className="note-sheet-add" onClick={addRow}>＋ ကြောင်းထည့်</button>
       </div>
+
+      <p className="note-sheet-total" aria-live="polite">
+        <span>လက်ကျန် <strong>{formatNumber(summary.balance)} Ks</strong></span>
+        <span className="in">ဝင် +{formatNumber(summary.inflow)}</span>
+        <span className="out">ထွက် −{formatNumber(summary.outflow)}</span>
+        {LEDGER_TYPES.filter((t) => summary.totals[t.id] !== 0).map((type) => (
+          <span key={type.id} className="part">
+            {type.labelMy} {formatNumber(summary.totals[type.id])}
+          </span>
+        ))}
+      </p>
 
       <label className="note-sheet-opening">
         <span>အစလက်ကျန်</span>
@@ -400,8 +490,9 @@ let hrRowSeq = 0;
 const withHrRowIds = (entries: HrEntry[]): HrRow[] =>
   entries.map((entry) => ({ ...entry, rowId: `hr-${Date.now()}-${++hrRowSeq}` }));
 
-// HR attendance & salary table, same calm sheet language as the ledger:
-// clock in/out + break per row, worked hours and pay calculated live.
+// HR attendance & salary as plain tables in the sheet, same language
+// as the ledger: clock in/out + break per row (or mark ပျက်ကွက်),
+// worked hours live, then one salary line per employee below.
 function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
   const initial = parseHr(text);
   const [settings, setSettings] = useState({
@@ -464,15 +555,16 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
     update(settings, salaries, rows.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row)));
   }
 
-  function addRow() {
+  function addRow(absent = false) {
     const row: HrRow = {
       rowId: `hr-${Date.now()}-${++hrRowSeq}`,
       date: rows[rows.length - 1]?.date || ledgerToday(),
-      name: "",
+      name: rows[rows.length - 1]?.name || "",
       clockIn: "09:00",
       clockOut: "17:00",
       breakMinutes: "0",
       note: "",
+      status: absent ? "absent" : "present",
     };
     update(settings, salaries, [...rows, row]);
     setFocusRowId(row.rowId);
@@ -508,10 +600,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
   return (
     <section className="note-sheet hr" aria-label="ဝန်ထမ်းစာရင်း">
       <header className="note-sheet-head">
-        <div>
-          <strong>👥 ဝန်ထမ်းစာရင်း</strong>
-          <small>အလုပ်ဝင် • အလုပ်ထွက် • နားချိန် • လစာ</small>
-        </div>
+        <strong>👥 ဝန်ထမ်းစာရင်း</strong>
         <SheetHeadActions
           copied={copied}
           confirmRemove={confirmRemove}
@@ -523,17 +612,6 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
         />
       </header>
 
-      <div className="note-sheet-summary" aria-live="polite">
-        <div className="main">
-          <span>ပေးရမယ့် လစာစုစုပေါင်း</span>
-          <strong>{formatNumber(Math.round(summary.totalPay))} <small>Ks</small></strong>
-        </div>
-        <div className="side">
-          <span>ဝန်ထမ်း {summary.employees.length} ယောက်</span>
-          <span>နာရီစုစုပေါင်း {formatHours(summary.totalHours)}{summary.totalOvertimeHours > 0 ? ` • OT ${formatHours(summary.totalOvertimeHours)}` : ""}</span>
-        </div>
-      </div>
-
       <div className="note-sheet-table" role="table" aria-label="အလုပ်ချိန်မှတ်တမ်း">
         <div className="note-sheet-cols hr-cols" aria-hidden="true">
           <span>ရက်စွဲ</span><span>ဝန်ထမ်း</span><span>ဝင်</span><span>ထွက်</span><span>နား (မိနစ်)</span><span className="num">နာရီ</span><span />
@@ -542,9 +620,10 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
           <p className="note-sheet-empty">အလုပ်ချိန် မမှတ်ရသေးပါ။ အောက်က ＋ ကိုနှိပ်ပြီး စမှတ်ပါ။</p>
         )}
         {rows.map((row) => {
+          const absent = row.status === "absent";
           const hours = hrEntryHours(row, settingsObj.standardHours);
           return (
-            <div key={row.rowId} className="note-sheet-row hr-row" role="row">
+            <div key={row.rowId} className={`note-sheet-row hr-row${absent ? " absent" : ""}`} role="row">
               <input
                 ref={(el) => {
                   if (el) nameRefs.current.set(row.rowId, el);
@@ -561,7 +640,9 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 aria-label="ဝန်ထမ်းအမည်"
               />
               <div className="cell hours" aria-label="အလုပ်လုပ်ချိန်">
-                {hours.complete ? (
+                {absent ? (
+                  <span className="absent-label">ပျက်ကွက်</span>
+                ) : hours.complete ? (
                   <>
                     <strong>{formatHours(hours.worked)} နာရီ</strong>
                     {hours.overtime > 0 && <small>OT {formatHours(hours.overtime)}</small>}
@@ -588,9 +669,28 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                   placeholder="YYYY-MM-DD"
                   aria-label="ရက်စွဲ"
                 />
+                <div className="hr-status" role="group" aria-label="အလုပ်ဝင် သို့မဟုတ် ပျက်ကွက်">
+                  <button
+                    type="button"
+                    aria-pressed={!absent}
+                    className={!absent ? "active" : ""}
+                    onClick={() => patchRow(row.rowId, { status: "present" })}
+                  >
+                    အလုပ်ဝင်
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={absent}
+                    className={absent ? "active absent" : ""}
+                    onClick={() => patchRow(row.rowId, { status: "absent" })}
+                  >
+                    ပျက်ကွက်
+                  </button>
+                </div>
                 <label className="cell time in">
                   <span>ဝင်</span>
                   <input
+                    disabled={absent}
                     value={row.clockIn}
                     onChange={(e) => patchRow(row.rowId, { clockIn: e.target.value })}
                     onBlur={(e) => patchRow(row.rowId, { clockIn: normalizeTimeInput(e.target.value) })}
@@ -603,6 +703,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 <label className="cell time out">
                   <span>ထွက်</span>
                   <input
+                    disabled={absent}
                     value={row.clockOut}
                     onChange={(e) => patchRow(row.rowId, { clockOut: e.target.value })}
                     onBlur={(e) => patchRow(row.rowId, { clockOut: normalizeTimeInput(e.target.value) })}
@@ -614,6 +715,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 <label className="cell break">
                   <span>နား</span>
                   <input
+                    disabled={absent}
                     value={row.breakMinutes}
                     onChange={(e) => patchRow(row.rowId, { breakMinutes: e.target.value })}
                     inputMode="numeric"
@@ -626,14 +728,17 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                   className="cell note"
                   value={row.note}
                   onChange={(e) => patchRow(row.rowId, { note: e.target.value })}
-                  placeholder="မှတ်ချက်"
+                  placeholder={absent ? "ပျက်ကွက်ရသည့် အကြောင်း" : "မှတ်ချက်"}
                   aria-label="မှတ်ချက်"
                 />
               </div>
             </div>
           );
         })}
-        <button type="button" className="note-sheet-add" onClick={addRow}>＋ အလုပ်ချိန်ထည့်မယ်</button>
+        <div className="note-sheet-adds">
+          <button type="button" className="note-sheet-add" onClick={() => addRow(false)}>＋ အလုပ်ချိန်ထည့်</button>
+          <button type="button" className="note-sheet-add" onClick={() => addRow(true)}>＋ ပျက်ကွက်မှတ်</button>
+        </div>
       </div>
 
       <div className="note-hr-salary">
@@ -646,6 +751,10 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
             <button type="button" onClick={addEmployee}>＋ ဝန်ထမ်း</button>
           </div>
         </div>
+        <p className="note-hr-salary-hint">
+          တစ်ဦးချင်း ပေးပုံ ရွေးပါ — <b>လစာ</b> တစ်လစာ၊ <b>နေ့စာ</b> တစ်ရက် လုပ်အားခ၊ <b>နာရီကြေး</b> တစ်နာရီခ။
+          နှုန်း ထည့်လိုက်ရင် အလုပ်ဝင်/ပျက်ကွက် မှတ်တမ်းအပေါ် ပေးရမယ့်ငွေ auto တွက်ပေးမယ်။
+        </p>
         {showSettings && (
           <div className="note-hr-settings">
             <label>
@@ -675,13 +784,19 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 aria-label="လစာခွဲရက်"
               />
             </label>
-            <p>လစာကို လစာခွဲရက်နဲ့ စားပြီး ရက်အလိုက် တွက်ပါတယ်။ ပုံမှန်နာရီထက် ပိုလုပ်ရင် OT ဆနဲ့ တွက်ပေးပါတယ်။</p>
+            <p>
+              လစာ (တစ်လ): တစ်လစာ အပြည့်ကနေ ပျက်ကွက်ရက်ကို လစာခွဲရက်နဲ့ စားပြီး နှုတ်တွက်ပါတယ်။
+              နေ့စာ (တစ်ရက်): အလုပ်ဝင်ရက် × တစ်ရက် လုပ်အားခ။ နာရီကြေး: အလုပ်လုပ်နာရီ × နှုန်း။
+              ပုံမှန်နာရီထက် ပိုလုပ်ရင် သုံးမျိုးလုံးမှာ OT ဆနဲ့ ထပ်ပေါင်းပေးပါတယ်။
+            </p>
           </div>
         )}
         {summary.employees.length === 0 && (
           <p className="note-sheet-empty">ဝန်ထမ်း မရှိသေးပါ။ အလုပ်ချိန်မှတ်လိုက်ရင် ဒီမှာ လစာ auto တွက်ပေးပါမယ်။</p>
         )}
-        {summary.employees.map((employee) => (
+        {summary.employees.map((employee) => {
+          const modeInfo = HR_SALARY_MODES.find((m) => m.id === employee.mode) || HR_SALARY_MODES[1];
+          return (
           <div key={employee.name} className="note-hr-salary-row">
             <input
               ref={(el) => {
@@ -710,7 +825,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                   className={employee.mode === mode.id ? "active" : ""}
                   onClick={() => patchSalary(employee.name, { mode: mode.id })}
                 >
-                  {mode.labelMy}
+                  {mode.labelMy} · {mode.unitMy}
                 </button>
               ))}
             </div>
@@ -719,17 +834,26 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 value={salaries.find((s) => s.name === employee.name)?.amount || ""}
                 onChange={(e) => patchSalary(employee.name, { amount: e.target.value })}
                 inputMode="decimal"
-                placeholder="0"
-                aria-label="လစာနှုန်း"
+                placeholder="နှုန်း"
+                aria-label={`${modeInfo.labelMy} နှုန်း ${modeInfo.unitMy}`}
               />
-              <span>Ks</span>
+              <span>Ks / {modeInfo.unitMy.replace("တစ်", "")}</span>
             </label>
             <div className="salary-result">
-              <span>{employee.days} ရက် • {formatHours(employee.workedHours)} နာရီ{employee.overtimeHours > 0 ? ` • OT ${formatHours(employee.overtimeHours)}` : ""}</span>
+              <span>ဝင် {employee.days} ရက် • ပျက် {employee.absentDays} ရက် • {formatHours(employee.workedHours)} နာရီ{employee.overtimeHours > 0 ? ` • OT ${formatHours(employee.overtimeHours)}` : ""}</span>
               <strong>{formatNumber(Math.round(employee.pay))} Ks</strong>
             </div>
           </div>
-        ))}
+          );
+        })}
+        {summary.employees.length > 0 && (
+          <p className="note-sheet-total" aria-live="polite">
+            <span>ပေးရမယ့် လစာစုစုပေါင်း <strong>{formatNumber(Math.round(summary.totalPay))} Ks</strong></span>
+            <span className="part">ဝန်ထမ်း {summary.employees.length} ယောက်</span>
+            <span className="part">နာရီ {formatHours(summary.totalHours)}{summary.totalOvertimeHours > 0 ? ` • OT ${formatHours(summary.totalOvertimeHours)}` : ""}</span>
+            <span className="part">ပျက်ကွက် {summary.totalAbsentDays} ရက်</span>
+          </p>
+        )}
       </div>
     </section>
   );
@@ -738,6 +862,14 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
 export default function NoteBlockEditor({ content, onChange, onAttachClick, onVoiceClick, listening, registerInsertText, autoFocus }: Props) {
   const [blocks, setBlocks] = useState<NoteBlock[]>(() => parseNoteBlocks(content));
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  // Tap-a-number menu + multi-select combine (+ − × ÷).
+  const [numMenu, setNumMenu] = useState<{ token: NumTokenRef; x: number; y: number; copied?: boolean } | null>(null);
+  const [numTokens, setNumTokens] = useState<NumTokenRef[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<string[] | null>(null);
+  const [numRects, setNumRects] = useState<{ key: string; left: number; top: number; width: number; height: number }[]>([]);
+  const [numBarMsg, setNumBarMsg] = useState<string | null>(null);
+  const savedCursorRef = useRef<{ blockId: string; offset: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, HTMLElement>());
   const lastEmitted = useRef(content);
   const blocksRef = useRef(blocks);
@@ -796,6 +928,213 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
       const el = refs.current.get(id);
       if (el) placeCursor(el, atEnd);
     });
+  }
+
+  // --- Tap-a-number ---------------------------------------------------
+  function scanNumTokens(): NumTokenRef[] {
+    const tokens: NumTokenRef[] = [];
+    for (const b of blocksRef.current) {
+      if (!isTextBlock(b)) continue;
+      const el = refs.current.get(b.id);
+      if (!el) continue;
+      for (const t of findNumberTokens(el.textContent || "")) {
+        tokens.push({ blockId: b.id, ...t });
+      }
+    }
+    return tokens;
+  }
+
+  // Tap (or long-press) on a number in prose -> compact in-app menu:
+  // ရွေးမယ် / အကုန်ရွေး / Copy / Cut. Typing dismisses it, so editing
+  // the number itself is never blocked.
+  function handleNumberTap(block: NoteBlock, x: number, y: number): boolean {
+    if (selectedKeys !== null) return false;
+    const el = refs.current.get(block.id);
+    if (!el) return false;
+    const offset = offsetFromPoint(el, x, y);
+    if (offset === null) return false;
+    const token = findNumberTokens(el.textContent || "").find(
+      (t) => offset >= t.start && offset <= t.end
+    );
+    if (!token) {
+      setNumMenu(null);
+      return false;
+    }
+    savedCursorRef.current = { blockId: block.id, offset };
+    setNumMenu({ token: { blockId: block.id, ...token }, x, y });
+    return true;
+  }
+
+  function enterNumSelect(all: boolean) {
+    const tokens = scanNumTokens();
+    setNumTokens(tokens);
+    setNumBarMsg(null);
+    setSelectedKeys(
+      all ? tokens.map(numTokenKey) : numMenu ? [numTokenKey(numMenu.token)] : []
+    );
+    setNumMenu(null);
+    // Hide the keyboard while picking numbers; cursor place is saved.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
+
+  function exitNumSelect() {
+    setSelectedKeys(null);
+    setNumTokens([]);
+    setNumRects([]);
+    setNumBarMsg(null);
+  }
+
+  function toggleNumToken(token: NumTokenRef) {
+    const key = numTokenKey(token);
+    setNumBarMsg(null);
+    setSelectedKeys((prev) =>
+      prev === null ? prev : prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  }
+
+  // Highlight rects are an overlay — the editable DOM is never mutated
+  // just to show selection, so typing/calc behaviour cannot break.
+  useEffect(() => {
+    if (selectedKeys === null) return;
+    function measure() {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const rects: typeof numRects = [];
+      for (const token of numTokens) {
+        const el = refs.current.get(token.blockId);
+        if (!el) continue;
+        const range = rangeForOffsets(el, token.start, token.end);
+        if (!range) continue;
+        for (const r of range.getClientRects()) {
+          rects.push({
+            key: numTokenKey(token),
+            left: r.left - wrapRect.left - 3,
+            top: r.top - wrapRect.top - 2,
+            width: r.width + 6,
+            height: r.height + 4,
+          });
+        }
+      }
+      setNumRects(rects);
+    }
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", measure);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKeys === null, numTokens]);
+
+  // Escape closes the menu / leaves select mode; scrolling closes the
+  // floating menu so it never detaches from its number.
+  useEffect(() => {
+    if (!numMenu && selectedKeys === null) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (numMenu) setNumMenu(null);
+      else exitNumSelect();
+    }
+    function onScroll() {
+      if (numMenu) setNumMenu(null);
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numMenu, selectedKeys === null]);
+
+  async function copyNumToken() {
+    if (!numMenu) return;
+    try {
+      await navigator.clipboard.writeText(numMenu.token.text);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = numMenu.token.text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setNumMenu({ ...numMenu, copied: true });
+    window.setTimeout(() => setNumMenu(null), 900);
+  }
+
+  async function cutNumToken() {
+    if (!numMenu) return;
+    const { token } = numMenu;
+    try {
+      await navigator.clipboard.writeText(token.text);
+    } catch {
+      /* still cut — the number leaves the note either way */
+    }
+    const el = refs.current.get(token.blockId);
+    setNumMenu(null);
+    if (!el) return;
+    const range = rangeForOffsets(el, token.start, token.end);
+    if (range) range.deleteContents();
+    if (!(el.textContent || "").trim()) el.innerHTML = "";
+    syncBlockText(token.blockId);
+    setBlocks([...blocksRef.current]);
+    placeCursorAtOffset(el, token.start);
+  }
+
+  // The total lands where the typing cursor was when the first number
+  // was tapped. If that cursor sat inside a number, the answer goes
+  // right after that number instead of splitting it.
+  function insertAnswerAtCursor(display: string) {
+    const cursor = savedCursorRef.current;
+    const current = blocksRef.current;
+    let target =
+      (cursor && current.find((b) => b.id === cursor.blockId && isTextBlock(b))) || null;
+    if (!target) target = [...current].reverse().find(isTextBlock) || null;
+    if (!target) {
+      const fresh = newBlock("p", display);
+      emit([...current, fresh]);
+      focusBlock(fresh.id);
+      return;
+    }
+    const el = refs.current.get(target.id);
+    if (!el) return;
+    const text = el.textContent || "";
+    let offset =
+      cursor && target.id === cursor.blockId
+        ? Math.min(cursor.offset, text.length)
+        : text.length;
+    const inside = findNumberTokens(text).find((t) => offset > t.start && offset < t.end);
+    if (inside) offset = inside.end;
+    const before = text.slice(0, offset);
+    const after = text.slice(offset);
+    const lead = before && !/[\s(=]$/.test(before) ? " " : "";
+    const trail = after && !/^[\s).,;:]/.test(after) ? " " : "";
+    const insert = `${lead}${display}${trail}`;
+    insertTextAtOffset(el, offset, insert);
+    syncBlockText(target.id);
+    setBlocks([...blocksRef.current]);
+    placeCursorAtOffset(el, offset + insert.length);
+  }
+
+  function applyNumOperator(op: string) {
+    if (selectedKeys === null) return;
+    const chosen = numTokens.filter((t) => selectedKeys.includes(numTokenKey(t)));
+    const result = computeNumberSelection(chosen.map((t) => t.value), op);
+    if (!result.ok) {
+      setNumBarMsg(
+        result.error === "divide-by-zero"
+          ? "သုညနဲ့ စားလို့ မရပါ — ကိန်း ပြန်ရွေးပါ"
+          : "ကိန်း ၂ ခုအနည်းဆုံး ရွေးပါ"
+      );
+      return;
+    }
+    exitNumSelect();
+    // Let contentEditable switch back on before inserting + focusing.
+    requestAnimationFrame(() => insertAnswerAtCursor(result.display));
   }
 
   function handleInput(block: NoteBlock) {
@@ -1098,10 +1437,14 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
   }, []);
 
   const focusedType = blocks.find((b) => b.id === focusedId)?.type;
+  const numSelectActive = selectedKeys !== null;
+  const chosenTokens = numSelectActive
+    ? numTokens.filter((t) => selectedKeys.includes(numTokenKey(t)))
+    : [];
   let numberCounter = 0;
 
   return (
-    <div className="note-blocks-wrap">
+    <div className="note-blocks-wrap" ref={wrapRef}>
       <div className="note-blocks" role="textbox" aria-label="Note content" aria-multiline="true">
         {blocks.map((block, index) => {
           if (block.type === "number") numberCounter += 1;
@@ -1181,11 +1524,23 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
                   }
                 }}
                 className="note-block-edit"
-                contentEditable
+                contentEditable={!numSelectActive}
                 suppressContentEditableWarning
                 data-placeholder={placeholder}
                 onFocus={() => setFocusedId(block.id)}
-                onInput={() => handleInput(block)}
+                onInput={() => {
+                  if (numMenu) setNumMenu(null);
+                  handleInput(block);
+                }}
+                onClick={(e) => {
+                  if (window.getSelection()?.isCollapsed === false) return;
+                  handleNumberTap(block, e.clientX, e.clientY);
+                }}
+                onContextMenu={(e) => {
+                  // Long-press on a number shows our menu, not the
+                  // browser's. Long-press elsewhere keeps native paste etc.
+                  if (handleNumberTap(block, e.clientX, e.clientY)) e.preventDefault();
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleEnter(block, e);
                   else if (e.key === "Backspace") handleBackspace(block, e);
@@ -1222,6 +1577,90 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         })}
       </div>
 
+      {numSelectActive && (
+        <div className="note-num-overlay" aria-hidden="false">
+          {numRects.map((rect, i) => {
+            const token = numTokens.find((t) => numTokenKey(t) === rect.key);
+            if (!token) return null;
+            const order = chosenTokens.findIndex((t) => numTokenKey(t) === rect.key);
+            const selected = order >= 0;
+            return (
+              <button
+                key={`${rect.key}-${i}`}
+                type="button"
+                className={`note-num-hl${selected ? " selected" : ""}`}
+                style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+                aria-pressed={selected}
+                aria-label={`ကိန်း ${token.text}${selected ? " ရွေးထားပြီး" : " ရွေးမယ်"}`}
+                onClick={() => toggleNumToken(token)}
+              >
+                {selected && <span className="note-num-badge">{order + 1}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {numMenu && (
+        <div
+          className="note-num-menu"
+          role="menu"
+          aria-label={`ကိန်း ${numMenu.token.text}`}
+          style={{
+            left: Math.max(8, Math.min(numMenu.x - 130, (typeof window !== "undefined" ? window.innerWidth : 360) - 268)),
+            top: numMenu.y > 110 ? numMenu.y - 56 : numMenu.y + 26,
+          }}
+        >
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => enterNumSelect(false)}>
+            ရွေးမယ်
+          </button>
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => enterNumSelect(true)}>
+            အကုန်ရွေး
+          </button>
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => void copyNumToken()}>
+            {numMenu.copied ? "✓ Copy ပြီးပြီ" : "Copy"}
+          </button>
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => void cutNumToken()}>
+            Cut
+          </button>
+        </div>
+      )}
+
+      {numSelectActive ? (
+        <div className="note-num-bar" aria-label="ကိန်းရွေးပြီး တွက်မယ်">
+          <div className="note-num-bar-info" aria-live="polite">
+            <strong>
+              {chosenTokens.length > 0
+                ? `ကိန်း ${chosenTokens.length} ခု ရွေးထားတယ်`
+                : "ကိန်းတွေကို နှိပ်ပြီး ရွေးပါ"}
+            </strong>
+            <span>
+              {numBarMsg ||
+                (chosenTokens.length === 1
+                  ? "နောက်ထပ် ကိန်းတစ်ခု ထပ်နှိပ်ပြီး ရွေးပါ"
+                  : chosenTokens.map((t) => formatNumber(t.value)).join(" · "))}
+            </span>
+          </div>
+          <div className="note-num-ops" role="group" aria-label="သင်္ချာ သင်္ဂေတ">
+            {["+", "−", "×", "÷"].map((op) => (
+              <button
+                key={op}
+                type="button"
+                disabled={chosenTokens.length < 2}
+                aria-label={
+                  op === "+" ? "ပေါင်းမယ်" : op === "−" ? "နှုတ်မယ်" : op === "×" ? "မြှောက်မယ်" : "စားမယ်"
+                }
+                onClick={() => applyNumOperator(op === "−" ? "-" : op)}
+              >
+                {op}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="note-num-close" aria-label="ကိန်းရွေးတာ ပိတ်မယ်" onClick={exitNumSelect}>
+            ✕
+          </button>
+        </div>
+      ) : (
       <div className="note-toolbar" aria-label="Formatting">
         <button className={focusedType === "h1" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("h1")}>H1</button>
         <button className={focusedType === "h2" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("h2")}>H2</button>
@@ -1240,6 +1679,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         <button onMouseDown={(e) => e.preventDefault()} onClick={onAttachClick}>📎 File</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onVoiceClick} className={listening ? "active" : ""}>{listening ? "● နားထောင်နေသည်" : "🎙 Voice"}</button>
       </div>
+      )}
     </div>
   );
 }
