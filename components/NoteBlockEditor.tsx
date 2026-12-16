@@ -154,6 +154,46 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     const el0 = refs.current.get(block.id);
     if (el0 && !(el0.textContent || "").trim() && el0.innerHTML !== "") el0.innerHTML = "";
     const next = syncBlockText(block.id);
+    // Markdown shortcuts typed at line start become styled blocks, so the
+    // user never sees raw symbols: "1. " numbered, "- " bullet,
+    // "- [ ] " checklist, "# " heading, "> " quote. Convert only when the
+    // cursor sits right after the prefix+space that was just typed.
+    const meNow = next.find((b) => b.id === block.id);
+    if (meNow && meNow.type === "p") {
+      const shortcuts: { re: RegExp; type: NoteBlock["type"] }[] = [
+        { re: /^- \[( |x|X)\] /, type: "check" },
+        { re: /^\d+[.)] /, type: "number" },
+        { re: /^[-*] /, type: "bullet" },
+        { re: /^### /, type: "h3" },
+        { re: /^## /, type: "h2" },
+        { re: /^# /, type: "h1" },
+        { re: /^> /, type: "quote" },
+      ];
+      for (const sc of shortcuts) {
+        const m = meNow.text.match(sc.re);
+        if (!m) continue;
+        const el = refs.current.get(block.id);
+        const sel = window.getSelection();
+        let offset: number | null = null;
+        if (el && sel && sel.rangeCount && sel.anchorNode && el.contains(sel.anchorNode)) {
+          const before = sel.getRangeAt(0).cloneRange();
+          before.selectNodeContents(el);
+          before.setEnd(sel.anchorNode, sel.anchorOffset);
+          offset = before.toString().length;
+        }
+        if (offset !== m[0].length) break;
+        const rest = meNow.text.slice(m[0].length);
+        const converted = next.map((b) =>
+          b.id === block.id
+            ? { ...b, type: sc.type, text: rest, ...(sc.type === "check" ? { checked: /x/i.test(m[1] || "") } : {}) }
+            : b
+        );
+        if (el) el.innerHTML = inlineToHtml(rest);
+        emit(converted);
+        focusBlock(block.id, false);
+        return;
+      }
+    }
     // Live-update a stale written answer: 12+3+5= 15 -> 12+3+5= 20
     const md = serializeNoteBlocks(next);
     const calcs = evaluateNoteCalculations(md);

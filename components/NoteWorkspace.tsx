@@ -14,6 +14,8 @@ import {
   noteTitleFromContent,
   readingMinutes,
   relatedNotes,
+  reminderAtOffset,
+  reminderPresets,
   searchNotes,
   toggleTaskLine,
   wordCount,
@@ -108,6 +110,8 @@ export default function NoteWorkspace({
   const [calCursor, setCalCursor] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [notice, setNotice] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reminderOpen, setReminderOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [tagsText, setTagsText] = useState("");
   const [modal, setModal] = useState<
     | { kind: "prompt"; title: string; value: string; resolve: (v: string | null) => void }
@@ -119,12 +123,15 @@ export default function NoteWorkspace({
   const askConfirm = (title: string) =>
     new Promise<boolean>((resolve) => setModal({ kind: "confirm", title, resolve }));
   const insertTextRef = useRef<(text: string) => void>(() => {});
-  const reminderRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftRef = useRef<Note | null>(null);
   draftRef.current = draft;
+  // Top-bar actions are registered once; read the live filter via ref so a
+  // new note created while a category is selected is saved into it.
+  const categoryFilterRef = useRef<string | null>(null);
+  categoryFilterRef.current = categoryFilter;
 
   useEffect(() => {
     (async () => {
@@ -265,7 +272,11 @@ export default function NoteWorkspace({
       if (saveTimer.current) clearTimeout(saveTimer.current);
       await persist(draftRef.current);
     }
-    const note = newNote(partial);
+    const note = newNote(
+      partial.categoryId === undefined && categoryFilterRef.current
+        ? { ...partial, categoryId: categoryFilterRef.current }
+        : partial
+    );
     await persist(note);
     if (open) {
       setTagsText(note.tags.join(", "));
@@ -781,12 +792,14 @@ export default function NoteWorkspace({
               return (
                 <article key={note.id} className="note-card" style={note.color ? { borderLeft: `4px solid ${note.color}` } : undefined}>
                   {selectMode && (
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(note.id)}
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={selectedIds.has(note.id)}
                       aria-label="Select note"
-                      onChange={(e) => setSelectedIds((cur) => { const next = new Set(cur); if (e.target.checked) next.add(note.id); else next.delete(note.id); return next; })}
-                    />
+                      className={`note-check note-card-check${selectedIds.has(note.id) ? " checked" : ""}`}
+                      onClick={() => setSelectedIds((cur) => { const next = new Set(cur); if (next.has(note.id)) next.delete(note.id); else next.add(note.id); return next; })}
+                    >{selectedIds.has(note.id) ? "✓" : ""}</button>
                   )}
                   <button className="note-card-main" onClick={() => void openNote(note)}>
                     <strong>{note.pinned ? "📌 " : ""}{note.favorite ? "⭐ " : ""}{note.title || noteTitleFromContent(note.content)}</strong>
@@ -818,19 +831,15 @@ export default function NoteWorkspace({
               );
             }) : (
               <div className="empty-card">
-                {query ? "ကိုက်ညီတဲ့ note မတွေ့ပါ။" : "Note မရှိသေးပါ။ ＋ New Note နှိပ်ပြီး စရေးလိုက်ပါ — offline လည်း ရပါတယ်။"}
+                {query
+                  ? "ကိုက်ညီတဲ့ note မတွေ့ပါ။"
+                  : categoryFilter && categoryById[categoryFilter]
+                    ? `“${categoryById[categoryFilter].nameMy || categoryById[categoryFilter].name}” category ထဲမှာ note မရှိသေးပါ။ ＋ Note နှိပ်ရင် ဒီ category ထဲမှာပဲ သိမ်းပါမယ်။`
+                    : "Note မရှိသေးပါ။ ＋ New Note နှိပ်ပြီး စရေးလိုက်ပါ — offline လည်း ရပါတယ်။"}
               </div>
             )}
           </div>
 
-          {categoryFilter && categoryById[categoryFilter] && (
-            <div className="note-category-manage">
-              <span>{categoryById[categoryFilter].icon} {categoryById[categoryFilter].name}</span>
-              <button onClick={() => void addCategory(categoryFilter)}>＋ Sub-category</button>
-              <button onClick={() => void renameCategory(categoryById[categoryFilter])}>Rename</button>
-              <button className="danger" onClick={() => void removeCategory(categoryById[categoryFilter])}>Delete category</button>
-            </div>
-          )}
         </>
       )}
 
@@ -908,28 +917,12 @@ export default function NoteWorkspace({
             <div className="note-editor-foot">
               <span>{wordCount(draft.content)} words • {readingMinutes(draft.content)} min • {fmtDateTime(draft.updatedAt)}</span>
               <span className="note-reminder">
-                <button
-                  onClick={() => {
-                    const input = reminderRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
-                    if (input?.showPicker) input.showPicker();
-                    else input?.click();
-                  }}
-                >⏰ {draft.reminderAt ? fmtDateTime(draft.reminderAt) : "Reminder"}</button>
+                <button onClick={() => setReminderOpen(true)} aria-haspopup="dialog">
+                  ⏰ {draft.reminderAt ? fmtDateTime(draft.reminderAt) : "Reminder"}
+                </button>
                 {draft.reminderAt && (
                   <button aria-label="Clear reminder" onClick={() => updateDraft({ reminderAt: null })}>×</button>
                 )}
-                <input
-                  ref={reminderRef}
-                  type="datetime-local"
-                  className="note-reminder-input"
-                  value={draft.reminderAt ? new Date(draft.reminderAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""}
-                  onChange={(e) => {
-                    const value = e.target.value ? new Date(e.target.value).getTime() : null;
-                    updateDraft({ reminderAt: value });
-                    if (value && "Notification" in window && Notification.permission === "default") void Notification.requestPermission();
-                  }}
-                  aria-label="Reminder"
-                />
               </span>
             </div>
 
@@ -993,15 +986,23 @@ export default function NoteWorkspace({
                 </div>
 
                 {draft.versions.length > 0 && (
-                  <details className="note-versions">
-                    <summary>Version history ({draft.versions.length})</summary>
-                    {[...draft.versions].reverse().map((v, i) => (
+                  <div className="note-versions">
+                    <button
+                      type="button"
+                      className="note-versions-toggle"
+                      aria-expanded={versionsOpen}
+                      onClick={() => setVersionsOpen((v) => !v)}
+                    >
+                      <span>Version history ({draft.versions.length})</span>
+                      <i aria-hidden="true">{versionsOpen ? "▴" : "▾"}</i>
+                    </button>
+                    {versionsOpen && [...draft.versions].reverse().map((v, i) => (
                       <div key={`${v.at}-${i}`}>
                         <span>{fmtDateTime(v.at)} — {v.title || noteTitleFromContent(v.content)}</span>
                         <button onClick={() => void askConfirm("ဒီ version ကို ပြန်ယူမလား? လက်ရှိ စာကို version ထဲ သိမ်းထားပါမယ်။").then((ok) => { if (ok) updateDraft({ title: v.title, content: v.content }); })}>Restore</button>
                       </div>
                     ))}
-                  </details>
+                  </div>
                 )}
               </>
             )}
@@ -1010,6 +1011,18 @@ export default function NoteWorkspace({
       )}
 
       <input ref={importRef} type="file" hidden multiple accept=".md,.txt,.json" onChange={(e) => { if (e.target.files) void importFiles(e.target.files); e.target.value = ""; }} />
+
+      {reminderOpen && draft && (
+        <ReminderSheet
+          current={draft.reminderAt}
+          onClose={() => setReminderOpen(false)}
+          onSet={(at) => {
+            updateDraft({ reminderAt: at });
+            setReminderOpen(false);
+            if (at && "Notification" in window && Notification.permission === "default") void Notification.requestPermission();
+          }}
+        />
+      )}
 
       {settingsOpen && (
         <div className="note-modal-backdrop" role="presentation" onClick={() => setSettingsOpen(false)}>
@@ -1169,35 +1182,56 @@ function CalendarView({
 
 // In-app dropdown: replaces the browser-native <select> popup, which
 // renders as a huge system card on Android and breaks the design.
+// Closes on outside tap or Escape (no blur-timer races on touch).
 function NoteSelect({
   value,
   options,
   onChange,
   ariaLabel,
   placeholder,
+  dropUp = false,
 }: {
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
   ariaLabel: string;
   placeholder?: string;
+  dropUp?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
   const selected = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   return (
-    <span className="note-select">
+    <span className="note-select" ref={rootRef}>
       <button
         type="button"
         aria-label={ariaLabel}
+        aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        onBlur={() => setTimeout(() => setOpen(false), 180)}
       >
         <span>{selected?.label || placeholder || "Select"}</span>
         <i aria-hidden="true">▾</i>
       </button>
       {open && (
-        <span className="note-select-menu" role="listbox" aria-label={ariaLabel}>
+        <span className={`note-select-menu${dropUp ? " menu-up" : ""}`} role="listbox" aria-label={ariaLabel}>
           {options.map((option) => (
             <button
               key={option.value}
@@ -1205,7 +1239,6 @@ function NoteSelect({
               role="option"
               aria-selected={option.value === value}
               className={option.value === value ? "active" : ""}
-              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 onChange(option.value);
                 setOpen(false);
@@ -1218,5 +1251,87 @@ function NoteSelect({
         </span>
       )}
     </span>
+  );
+}
+
+// In-app reminder picker: preset chips + custom day/time steppers.
+// Replaces the native datetime-local picker card.
+function ReminderSheet({
+  current,
+  onClose,
+  onSet,
+}: {
+  current: number | null;
+  onClose: () => void;
+  onSet: (at: number | null) => void;
+}) {
+  const [now] = useState(() => Date.now());
+  const [dayOffset, setDayOffset] = useState(1);
+  const [hour, setHour] = useState(9);
+  const [minute, setMinute] = useState(0);
+  const customAt = reminderAtOffset(now, dayOffset, hour, minute);
+  const customValid = customAt > now;
+  const dayLabel = dayOffset === 0 ? "ဒီနေ့" : dayOffset === 1 ? "မနက်ဖြန်" : `နောက် ${dayOffset} ရက်`;
+
+  return (
+    <div className="note-modal-backdrop" role="presentation" onClick={onClose}>
+      <div className="note-reminder-sheet" role="dialog" aria-modal="true" aria-label="Reminder" onClick={(e) => e.stopPropagation()}>
+        <div className="note-settings-head">
+          <div>
+            <strong>⏰ Reminder သတ်မှတ်မယ်</strong>
+            <small>{current ? `လက်ရှိ: ${fmtDateTime(current)}` : "အချိန်ရွေးပါ — app ဖွင့်ထားချိန် အသိပေးပါမယ်"}</small>
+          </div>
+          <button onClick={onClose} aria-label="Close reminder">×</button>
+        </div>
+
+        <div className="note-reminder-presets">
+          {reminderPresets(now).map((preset) => (
+            <button key={preset.id} onClick={() => onSet(preset.at)}>
+              <span>{preset.label}</span>
+              <small>{fmtDateTime(preset.at)}</small>
+            </button>
+          ))}
+        </div>
+
+        <div className="note-reminder-custom">
+          <strong>ကိုယ်တိုင် ရွေးမယ်</strong>
+          <div className="note-reminder-row">
+            <span>နေ့</span>
+            <div className="note-stepper">
+              <button aria-label="Previous day" onClick={() => setDayOffset((v) => Math.max(0, v - 1))} disabled={dayOffset === 0}>−</button>
+              <b>{dayLabel}</b>
+              <button aria-label="Next day" onClick={() => setDayOffset((v) => Math.min(60, v + 1))}>＋</button>
+            </div>
+          </div>
+          <div className="note-reminder-row">
+            <span>အချိန်</span>
+            <div className="note-reminder-time">
+              <NoteSelect
+                dropUp
+                ariaLabel="Reminder hour"
+                value={String(hour)}
+                onChange={(v) => setHour(Number(v))}
+                options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, "0")} နာရီ` }))}
+              />
+              <NoteSelect
+                dropUp
+                ariaLabel="Reminder minute"
+                value={String(minute)}
+                onChange={(v) => setMinute(Number(v))}
+                options={[0, 15, 30, 45].map((m) => ({ value: String(m), label: `${String(m).padStart(2, "0")} မိနစ်` }))}
+              />
+            </div>
+          </div>
+          <p className={customValid ? "" : "warn"}>
+            {customValid ? `⏰ ${fmtDateTime(customAt)} မှာ အသိပေးပါမယ်` : "ဒီအချိန်က ကျော်သွားပြီ — နောက်နေ့/နောက်အချိန် ရွေးပါ"}
+          </p>
+          <div className="note-reminder-actions">
+            {current && <button className="danger" onClick={() => onSet(null)}>Reminder ဖျက်မယ်</button>}
+            <button onClick={onClose}>မလုပ်တော့ပါ</button>
+            <button className="primary" disabled={!customValid} onClick={() => onSet(customAt)}>သတ်မှတ်မယ်</button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
