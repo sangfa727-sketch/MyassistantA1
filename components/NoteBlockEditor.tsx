@@ -7,8 +7,19 @@
 // Enter continues lists (1. 2. 3. / bullet / checklist), an empty list
 // item exits the list, and calculation answers update live when the
 // expression is edited (12+3= 15 -> 12+3+5= 20).
+//
+// The whole sheet is ONE editable surface: every line lives inside a
+// single contentEditable root, so the caret, text selection and the
+// phone keyboard flow across lines with no barriers. (Per-line
+// editables made focus jump line to line — keyboard flickering away
+// and back, selection trapped in one line, list Enter/backspace
+// stuttering.) Ledger/HR tables and dividers are contentEditable=false
+// islands inside the same surface. Structural edits (Enter split,
+// backspace merge, cross-line delete) run on the block model via
+// beforeinput — the event phone keyboards actually send — and the
+// caret is restored in a layout effect without ever blurring.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   HR_SALARY_MODES,
   LEDGER_TYPES,
@@ -29,12 +40,16 @@ import {
   parseHr,
   parseLedger,
   parseLedgerAmount,
+  parseTable,
   parseNoteBlocks,
   serializeHr,
   serializeLedger,
   serializeNoteBlocks,
+  serializeTable,
   summarizeHr,
   summarizeLedger,
+  tableToCsv,
+  tableToTsv,
   type HrEntry,
   type HrSalary,
   type HrSalaryMode,
@@ -96,16 +111,6 @@ function blockMarkdown(el: HTMLElement) {
   return [...el.childNodes].map(nodeToMarkdown).join("").replace(/\n+$/, "");
 }
 
-function placeCursor(el: HTMLElement, atEnd = true) {
-  el.focus();
-  const sel = window.getSelection();
-  if (!sel) return;
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  range.collapse(!atEnd);
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
 
 // --- Tap-a-number: select / copy / cut / combine with + − × ÷ --------
 // Numbers live inside prose blocks. Offsets are in the block's rendered
@@ -113,7 +118,7 @@ function placeCursor(el: HTMLElement, atEnd = true) {
 // then read back as markdown by syncBlockText, so storage never changes.
 type NumTokenRef = { blockId: string; start: number; end: number; text: string; value: number };
 const numTokenKey = (t: NumTokenRef) => `${t.blockId}:${t.start}:${t.end}`;
-const isTextBlock = (b: NoteBlock) => b.type !== "ledger" && b.type !== "hr" && b.type !== "divider";
+const isTextBlock = (b: NoteBlock) => b.type !== "ledger" && b.type !== "hr" && b.type !== "table" && b.type !== "divider";
 
 function textNodesOf(el: HTMLElement): Text[] {
   const nodes: Text[] = [];
@@ -160,6 +165,12 @@ function offsetFromPoint(el: HTMLElement, x: number, y: number): number | null {
 function rangeForOffsets(el: HTMLElement, start: number, end: number): Range | null {
   const nodes = textNodesOf(el);
   const range = document.createRange();
+  if (!nodes.length) {
+    // Empty line: caret sits on the element itself.
+    range.setStart(el, 0);
+    range.setEnd(el, 0);
+    return range;
+  }
   let offset = 0;
   let startSet = false;
   for (const textNode of nodes) {
@@ -198,15 +209,6 @@ function insertTextAtOffset(el: HTMLElement, offset: number, text: string) {
   el.appendChild(document.createTextNode(text));
 }
 
-function placeCursorAtOffset(el: HTMLElement, offset: number) {
-  el.focus();
-  const range = rangeForOffsets(el, offset, offset);
-  const sel = window.getSelection();
-  if (!range || !sel) return;
-  range.collapse(true);
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
 
 let localSeq = 0;
 const newBlock = (type: NoteBlock["type"], text = ""): NoteBlock => ({
@@ -860,6 +862,147 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
   );
 }
 
+// Generic table (ဇယား) in the sheet — same clean language as the
+// ledger/HR tables, no card chrome: hairline rows, tap a cell to type,
+// quiet ＋ buttons to grow rows/columns, small × to shrink them.
+// Stored as a plain markdown table in the note.
+function TableBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
+  const [rows, setRows] = useState<string[][]>(() => parseTable(text));
+  const [copied, setCopied] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [focusCell, setFocusCell] = useState<string | null>(null);
+  const cellRefs = useRef(new Map<string, HTMLInputElement>());
+  const lastEmitted = useRef(text);
+  const cols = rows[0]?.length || 1;
+
+  useEffect(() => {
+    if (text === lastEmitted.current) return;
+    lastEmitted.current = text;
+    setRows(parseTable(text));
+  }, [text]);
+
+  function update(next: string[][]) {
+    setRows(next);
+    const serialized = serializeTable(next);
+    lastEmitted.current = serialized;
+    onChange(serialized);
+  }
+
+  function patchCell(r: number, c: number, value: string) {
+    update(rows.map((row, ri) => (ri === r ? row.map((cell, ci) => (ci === c ? value : cell)) : row)));
+  }
+
+  function addRow() {
+    const next = [...rows, Array(cols).fill("")];
+    update(next);
+    setFocusCell(`${next.length - 1}-0`);
+  }
+
+  function addColumn() {
+    update(rows.map((row) => [...row, ""]));
+    setFocusCell(`0-${cols}`);
+  }
+
+  function removeRow(r: number) {
+    if (rows.length <= 1) return;
+    update(rows.filter((_, ri) => ri !== r));
+  }
+
+  function removeColumn(c: number) {
+    if (cols <= 1) return;
+    update(rows.map((row) => row.filter((_, ci) => ci !== c)));
+  }
+
+  function focusNext(r: number, c: number) {
+    if (c + 1 < cols) setFocusCell(`${r}-${c + 1}`);
+    else if (r + 1 < rows.length) setFocusCell(`${r + 1}-0`);
+    else addRow();
+  }
+
+  return (
+    <section className="note-sheet table" aria-label="ဇယား">
+      <header className="note-sheet-head">
+        <strong>▦ ဇယား</strong>
+        <SheetHeadActions
+          copied={copied}
+          confirmRemove={confirmRemove}
+          setConfirmRemove={setConfirmRemove}
+          onCopy={() => void copySheetText(tableToTsv(rows), setCopied)}
+          onCsv={() => downloadSheetCsv(`a1-table-${ledgerToday()}.csv`, tableToCsv(rows))}
+          onRemove={onRemove}
+          removeLabel="ဇယား ဖျက်မယ်"
+        />
+      </header>
+
+      <div className="note-table-scroll">
+        <div
+          className="note-table-grid"
+          role="table"
+          aria-label="ဇယားအကွက်များ"
+          style={{ gridTemplateColumns: `repeat(${cols}, minmax(96px, 1fr)) 28px` }}
+        >
+          {rows.map((row, r) => (
+            <div key={r} className={`note-table-row${r === 0 ? " head" : ""}`} role="row">
+              {row.map((cell, c) => (
+                <div key={c} className="note-table-cell" role="cell">
+                  <input
+                    ref={(el) => {
+                      const key = `${r}-${c}`;
+                      if (el) cellRefs.current.set(key, el);
+                      else cellRefs.current.delete(key);
+                      if (el && focusCell === key) {
+                        el.focus();
+                        setFocusCell(null);
+                      }
+                    }}
+                    value={cell}
+                    onChange={(e) => patchCell(r, c, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        focusNext(r, c);
+                      }
+                    }}
+                    placeholder={r === 0 ? "ခေါင်းစဉ်" : "ဖြည့်ပါ"}
+                    aria-label={`ကြောင်း ${r + 1} တိုင် ${c + 1}`}
+                  />
+                  {r === 0 && cols > 1 && (
+                    <button
+                      type="button"
+                      className="note-table-col-del"
+                      aria-label={`တိုင် ${c + 1} ဖျက်မယ်`}
+                      onClick={() => removeColumn(c)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+              {r > 0 && rows.length > 1 ? (
+                <button
+                  type="button"
+                  className="note-table-row-del"
+                  aria-label={`ကြောင်း ${r + 1} ဖျက်မယ်`}
+                  onClick={() => removeRow(r)}
+                >
+                  ×
+                </button>
+              ) : (
+                <span aria-hidden="true" />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="note-sheet-adds">
+        <button type="button" className="note-sheet-add" onClick={addRow}>＋ ကြောင်းထည့်</button>
+        <button type="button" className="note-sheet-add" onClick={addColumn}>＋ တိုင်ထည့်</button>
+      </div>
+    </section>
+  );
+}
+
 export default function NoteBlockEditor({ content, onChange, onAttachClick, onVoiceClick, listening, registerInsertText, autoFocus }: Props) {
   const [blocks, setBlocks] = useState<NoteBlock[]>(() => parseNoteBlocks(content));
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -878,38 +1021,61 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
   const savedCursorRef = useRef<{ blockId: string; offset: number } | null>(null);
   const caretBeforeTapRef = useRef<{ blockId: string; offset: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, HTMLElement>());
   const lastEmitted = useRef(content);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
+  // Caret to restore after a structural render (Enter split, merge,
+  // shortcut convert…). Applied in a layout effect, synchronously
+  // before paint, inside the SAME focused editable root — focus never
+  // leaves the sheet, so the phone keyboard never flickers.
+  const pendingCaretRef = useRef<{ blockId: string; offset: number } | null>(null);
+  const composingRef = useRef(false);
 
   // External change (AI replace, version restore, template, voice):
   // reparse only when it is not our own typing coming back.
   useEffect(() => {
     if (content !== lastEmitted.current) {
       lastEmitted.current = content;
-      setBlocks(parseNoteBlocks(content));
+      const parsed = parseNoteBlocks(content);
+      blocksRef.current = parsed;
+      setBlocks(parsed);
+      // Force edit DOMs to repaint from the new model.
+      for (const b of parsed) {
+        const el = refs.current.get(b.id);
+        if (el) {
+          el.dataset.blockId = "";
+        }
+      }
     }
   }, [content]);
 
-  function emit(next: NoteBlock[]) {
+  function emit(next: NoteBlock[], caret?: { blockId: string; offset: number }) {
     blocksRef.current = next;
+    if (caret) pendingCaretRef.current = caret;
     setBlocks(next);
     const md = serializeNoteBlocks(next);
     lastEmitted.current = md;
     onChange(md);
   }
 
-  function syncBlockText(id: string) {
-    const el = refs.current.get(id);
-    if (!el) return blocksRef.current;
-    const text = blockMarkdown(el);
-    const next = blocksRef.current.map((b) => (b.id === id ? { ...b, text } : b));
+  // Read every text block's current DOM text back into the model.
+  function syncFromDom(): NoteBlock[] {
+    const next = blocksRef.current.map((b) => {
+      if (!isTextBlock(b)) return b;
+      const el = refs.current.get(b.id);
+      return el ? { ...b, text: blockMarkdown(el) } : b;
+    });
+    blocksRef.current = next;
+    return next;
+  }
+
+  function publish(next: NoteBlock[]) {
     blocksRef.current = next;
     const md = serializeNoteBlocks(next);
     lastEmitted.current = md;
     onChange(md);
-    return next;
   }
 
   // Calculation state per block index, from the serialized note so
@@ -922,7 +1088,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     const lineToBlock = new Map<number, string>();
     for (const b of blocks) {
       lineToBlock.set(line, b.id);
-      line += (b.type === "code" || b.type === "ledger" || b.type === "hr") ? b.text.split("\n").length + 2 : 1;
+      line += b.type === "table" ? b.text.split("\n").length + 1 : (b.type === "code" || b.type === "ledger" || b.type === "hr") ? b.text.split("\n").length + 2 : 1;
     }
     for (const calc of evaluateNoteCalculations(md)) {
       const id = lineToBlock.get(calc.line);
@@ -931,12 +1097,357 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     return byBlock;
   }, [blocks]);
 
-  function focusBlock(id: string, atEnd = true) {
-    requestAnimationFrame(() => {
-      const el = refs.current.get(id);
-      if (el) placeCursor(el, atEnd);
-    });
+  // --- Caret inside the one editable surface ---------------------------
+  type Endpoint = { blockId: string; offset: number; island: boolean };
+
+  function endpointInfo(node: Node | null, nodeOffset: number): Endpoint | null {
+    const root = rootRef.current;
+    if (!root || !node) return null;
+    if (node === root) {
+      // Caret between block elements (e.g. beside a table island).
+      const child = root.childNodes[nodeOffset] as HTMLElement | undefined;
+      const prev = root.childNodes[nodeOffset - 1] as HTMLElement | undefined;
+      const target = (child?.dataset?.blockId ? child : prev) as HTMLElement | undefined;
+      if (!target?.dataset?.blockId) return null;
+      const block = blocksRef.current.find((b) => b.id === target.dataset.blockId);
+      if (!block) return null;
+      const atStart = target === child;
+      return {
+        blockId: block.id,
+        offset: atStart ? 0 : isTextBlock(block) ? (refs.current.get(block.id)?.textContent || "").length : 0,
+        island: !isTextBlock(block),
+      };
+    }
+    const holder = (node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement)?.closest<HTMLElement>("[data-block-id]");
+    if (!holder || !root.contains(holder)) return null;
+    const blockId = holder.dataset.blockId as string;
+    const block = blocksRef.current.find((b) => b.id === blockId);
+    if (!block) return null;
+    if (!isTextBlock(block)) return { blockId, offset: 0, island: true };
+    const edit = refs.current.get(blockId);
+    if (!edit || !edit.contains(node)) {
+      // Caret on the marker / checkbox / chip chrome of a text block.
+      return { blockId, offset: 0, island: false };
+    }
+    const before = document.createRange();
+    before.selectNodeContents(edit);
+    before.setEnd(node, nodeOffset);
+    return { blockId, offset: before.toString().length, island: false };
   }
+
+  function selectionInfo() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    const start = endpointInfo(range.startContainer, range.startOffset);
+    const end = endpointInfo(range.endContainer, range.endOffset);
+    if (!start || !end) return null;
+    return { sel, range, start, end, collapsed: range.collapsed };
+  }
+
+  // Place the caret without ever blurring: focus the root only when
+  // focus is genuinely elsewhere (first open, after number-picking).
+  function placeCaret(blockId: string, offset: number) {
+    const root = rootRef.current;
+    const edit = refs.current.get(blockId);
+    if (!root || !edit) return;
+    const active = document.activeElement;
+    if (active !== root && !root.contains(active)) {
+      root.focus({ preventScroll: true });
+    }
+    const range = rangeForOffsets(edit, offset, offset);
+    const sel = window.getSelection();
+    if (!range || !sel) return;
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    setFocusedId(blockId);
+  }
+
+  useLayoutEffect(() => {
+    // Model text that changed under an existing line (cross-line
+    // delete/replace) must repaint its DOM, or the next syncFromDom
+    // would resurrect the old text. During plain typing DOM and model
+    // already agree, so this is a no-op and the caret is untouched.
+    for (const b of blocks) {
+      if (!isTextBlock(b)) continue;
+      const edit = refs.current.get(b.id);
+      if (edit && blockMarkdown(edit) !== b.text) {
+        edit.innerHTML = inlineToHtml(b.text);
+      }
+    }
+    const pending = pendingCaretRef.current;
+    if (!pending) return;
+    pendingCaretRef.current = null;
+    placeCaret(pending.blockId, pending.offset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocks]);
+
+  // Track which block the caret is in (toolbar active states) and keep
+  // the remembered answer spot fresh while the user just types/taps.
+  useEffect(() => {
+    let raf = 0;
+    function onSelectionChange() {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const info = selectionInfo();
+        if (info && !info.start.island) {
+          setFocusedId((prev) => (prev === info.start.blockId ? prev : info.start.blockId));
+        }
+      });
+    }
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("selectionchange", onSelectionChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // --- Model-level structural editing ----------------------------------
+  // Visible-text offset -> markdown offset (skipping **, *, ~~, ==, `
+  // and <u></u> markers), so slicing stored text at the caret is safe
+  // even in formatted lines.
+  function markdownOffset(text: string, visibleOffset: number): number {
+    let visible = 0;
+    let i = 0;
+    while (i < text.length && visible < visibleOffset) {
+      const rest = text.slice(i);
+      const marker = rest.match(/^(\*\*|~~|==|<u>|<\/u>|\*|`)/);
+      if (marker) {
+        i += marker[0].length;
+        continue;
+      }
+      i += 1;
+      visible += 1;
+    }
+    return i;
+  }
+
+  // Delete (or replace) a selection that spans blocks / islands.
+  // Returns the next model + caret, without emitting.
+  function deleteSelectionModel(
+    current: NoteBlock[],
+    start: Endpoint,
+    end: Endpoint,
+    replacement: string
+  ): { next: NoteBlock[]; caret: { blockId: string; offset: number } } | null {
+    const startIdx = current.findIndex((b) => b.id === start.blockId);
+    const endIdx = current.findIndex((b) => b.id === end.blockId);
+    if (startIdx < 0 || endIdx < 0) return null;
+    const startBlock = current[startIdx];
+    const endBlock = current[endIdx];
+    const suffix =
+      isTextBlock(endBlock) && !(startIdx === endIdx && start.island)
+        ? endBlock.text.slice(markdownOffset(endBlock.text, end.offset))
+        : "";
+    if (isTextBlock(startBlock) && !start.island) {
+      const prefix = startBlock.text.slice(0, markdownOffset(startBlock.text, start.offset));
+      const merged = { ...startBlock, text: prefix + replacement + suffix };
+      return {
+        next: [...current.slice(0, startIdx), merged, ...current.slice(endIdx + 1)],
+        caret: { blockId: startBlock.id, offset: start.offset + replacement.length },
+      };
+    }
+    // Selection starts on/inside a table or divider: those blocks go,
+    // the tail of the end block survives as a plain paragraph.
+    const fresh = newBlock("p", replacement + suffix);
+    return {
+      next: [...current.slice(0, startIdx), fresh, ...current.slice(endIdx + 1)],
+      caret: { blockId: fresh.id, offset: replacement.length },
+    };
+  }
+
+  function handleEnter() {
+    const info = selectionInfo();
+    if (!info) return;
+    let current = syncFromDom();
+    let blockId = info.start.blockId;
+    let offset = info.start.offset;
+    if (!info.collapsed) {
+      const deleted = deleteSelectionModel(current, info.start, info.end, "");
+      if (!deleted) return;
+      current = deleted.next;
+      blockId = deleted.caret.blockId;
+      offset = deleted.caret.offset;
+      blocksRef.current = current;
+    }
+    const index = current.findIndex((b) => b.id === blockId);
+    const me = current[index];
+    if (!me || !isTextBlock(me)) return;
+    const calc = calculations.get(me.id);
+
+    // Calculation: "12+3=" + Enter writes the answer, then new block.
+    if (calc && me.text.trim().endsWith("=") && offset >= me.text.trimEnd().length) {
+      const answered = `${me.text.replace(/\s+$/, "")} ${calc.display}`;
+      const edit = refs.current.get(me.id);
+      if (edit) edit.innerHTML = inlineToHtml(answered);
+      const fresh = newBlock("p");
+      emit(
+        [...current.slice(0, index), { ...me, text: answered }, fresh, ...current.slice(index + 1)],
+        { blockId: fresh.id, offset: 0 }
+      );
+      return;
+    }
+
+    const listTypes: NoteBlock["type"][] = ["bullet", "number", "check", "quote"];
+    if (listTypes.includes(me.type) && !me.text.trim()) {
+      // Empty list item + Enter exits the list, caret stays put.
+      emit(
+        current.map((b) => (b.id === me.id ? { ...b, type: "p" as const, checked: undefined } : b)),
+        { blockId: me.id, offset: 0 }
+      );
+      return;
+    }
+    const nextType = listTypes.includes(me.type) ? me.type : "p";
+    const cut = markdownOffset(me.text, offset);
+    const beforeText = me.text.slice(0, cut);
+    const afterText = me.text.slice(cut);
+    const edit = refs.current.get(me.id);
+    if (edit && info.collapsed) edit.innerHTML = inlineToHtml(beforeText);
+    const fresh = newBlock(nextType, afterText);
+    emit(
+      [...current.slice(0, index), { ...me, text: beforeText }, fresh, ...current.slice(index + 1)],
+      { blockId: fresh.id, offset: 0 }
+    );
+  }
+
+  function handleBackspaceAtStart(info: NonNullable<ReturnType<typeof selectionInfo>>) {
+    const current = syncFromDom();
+    const index = current.findIndex((b) => b.id === info.start.blockId);
+    const me = current[index];
+    if (!me || !isTextBlock(me)) return;
+    if (me.type !== "p") {
+      // First backspace at a list/heading/quote start removes the
+      // style (the list formula), text and caret stay exactly here.
+      emit(
+        current.map((b) => (b.id === me.id ? { ...b, type: "p" as const, checked: undefined } : b)),
+        { blockId: me.id, offset: 0 }
+      );
+      return;
+    }
+    if (index === 0) return;
+    const prev = current[index - 1];
+    if (prev.type === "ledger" || prev.type === "hr" || prev.type === "table") {
+      // Never merge prose into a table's storage text.
+      return;
+    }
+    if (prev.type === "divider") {
+      emit(current.filter((b) => b.id !== prev.id), { blockId: me.id, offset: 0 });
+      return;
+    }
+    // Merge into the previous line; caret lands at the junction.
+    const prevVisibleLen = (refs.current.get(prev.id)?.textContent || "").length;
+    const merged = { ...prev, text: prev.text + me.text };
+    const prevEdit = refs.current.get(prev.id);
+    if (prevEdit) prevEdit.innerHTML = inlineToHtml(merged.text);
+    emit(
+      [...current.slice(0, index - 1), merged, ...current.slice(index + 1)],
+      { blockId: prev.id, offset: prevVisibleLen }
+    );
+  }
+
+  function handleForwardDeleteAtEnd(info: NonNullable<ReturnType<typeof selectionInfo>>) {
+    const current = syncFromDom();
+    const index = current.findIndex((b) => b.id === info.start.blockId);
+    const me = current[index];
+    if (!me || !isTextBlock(me) || index >= current.length - 1) return;
+    const nextBlock = current[index + 1];
+    if (nextBlock.type === "ledger" || nextBlock.type === "hr" || nextBlock.type === "table") return;
+    if (nextBlock.type === "divider") {
+      emit(current.filter((b) => b.id !== nextBlock.id), { blockId: me.id, offset: info.start.offset });
+      return;
+    }
+    const merged = { ...me, text: me.text + nextBlock.text };
+    const edit = refs.current.get(me.id);
+    if (edit) edit.innerHTML = inlineToHtml(merged.text);
+    emit(
+      [...current.slice(0, index), merged, ...current.slice(index + 2)],
+      { blockId: me.id, offset: info.start.offset }
+    );
+  }
+
+  // All structural editing goes through beforeinput — the event phone
+  // keyboards actually send (keydown Backspace/Enter is unreliable on
+  // Android). Plain typing inside one line stays fully native.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    function onBeforeInput(e: InputEvent) {
+      if (composingRef.current || e.isComposing) return;
+      const info = selectionInfo();
+      if (!info) return;
+      const spansBlocks = info.start.blockId !== info.end.blockId || info.start.island || info.end.island;
+      switch (e.inputType) {
+        case "insertParagraph":
+          e.preventDefault();
+          handleEnter();
+          return;
+        case "deleteContentBackward":
+          if (!info.collapsed && spansBlocks) {
+            e.preventDefault();
+            const deleted = deleteSelectionModel(syncFromDom(), info.start, info.end, "");
+            if (deleted) emit(deleted.next, deleted.caret);
+          } else if (info.collapsed && info.start.offset === 0 && !info.start.island) {
+            e.preventDefault();
+            handleBackspaceAtStart(info);
+          }
+          return;
+        case "deleteContentForward":
+          if (!info.collapsed && spansBlocks) {
+            e.preventDefault();
+            const deleted = deleteSelectionModel(syncFromDom(), info.start, info.end, "");
+            if (deleted) emit(deleted.next, deleted.caret);
+          } else if (info.collapsed && !info.start.island) {
+            const edit = refs.current.get(info.start.blockId);
+            if (edit && info.start.offset >= (edit.textContent || "").length) {
+              e.preventDefault();
+              handleForwardDeleteAtEnd(info);
+            }
+          }
+          return;
+        case "deleteByCut":
+          if (spansBlocks) {
+            e.preventDefault();
+            const text = window.getSelection()?.toString() || "";
+            if (text) void navigator.clipboard?.writeText(text).catch(() => {});
+            const deleted = deleteSelectionModel(syncFromDom(), info.start, info.end, "");
+            if (deleted) emit(deleted.next, deleted.caret);
+          }
+          return;
+        case "insertText":
+          if (!info.collapsed && spansBlocks) {
+            e.preventDefault();
+            const deleted = deleteSelectionModel(syncFromDom(), info.start, info.end, e.data || "");
+            if (deleted) emit(deleted.next, deleted.caret);
+          }
+          return;
+        default:
+          // Word/line deletes and friends: only intercept when the
+          // selection crosses lines, otherwise leave them native.
+          if (!info.collapsed && spansBlocks && e.inputType.startsWith("delete")) {
+            e.preventDefault();
+            const deleted = deleteSelectionModel(syncFromDom(), info.start, info.end, "");
+            if (deleted) emit(deleted.next, deleted.caret);
+          }
+      }
+    }
+    function onCompositionStart() {
+      composingRef.current = true;
+    }
+    function onCompositionEnd() {
+      composingRef.current = false;
+    }
+    root.addEventListener("beforeinput", onBeforeInput);
+    root.addEventListener("compositionstart", onCompositionStart);
+    root.addEventListener("compositionend", onCompositionEnd);
+    return () => {
+      root.removeEventListener("beforeinput", onBeforeInput);
+      root.removeEventListener("compositionstart", onCompositionStart);
+      root.removeEventListener("compositionend", onCompositionEnd);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calculations]);
 
   // --- Tap-a-number ---------------------------------------------------
   function scanNumTokens(): NumTokenRef[] {
@@ -996,17 +1507,9 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
   // Remember the caret place just before a tap moves it, so a cursor
   // the user deliberately placed stays the answer spot.
   function captureCaretBeforeTap() {
-    const sel = window.getSelection();
-    if (!sel || !sel.rangeCount || !sel.anchorNode) return;
-    for (const b of blocksRef.current) {
-      if (!isTextBlock(b)) continue;
-      const el = refs.current.get(b.id);
-      if (!el || !el.contains(sel.anchorNode)) continue;
-      const before = sel.getRangeAt(0).cloneRange();
-      before.selectNodeContents(el);
-      before.setEnd(sel.anchorNode, sel.anchorOffset);
-      caretBeforeTapRef.current = { blockId: b.id, offset: before.toString().length };
-      return;
+    const info = selectionInfo();
+    if (info && !info.start.island) {
+      caretBeforeTapRef.current = { blockId: info.start.blockId, offset: info.start.offset };
     }
   }
 
@@ -1161,9 +1664,9 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     const range = rangeForOffsets(el, token.start, token.end);
     if (range) range.deleteContents();
     if (!(el.textContent || "").trim()) el.innerHTML = "";
-    syncBlockText(token.blockId);
+    publish(syncFromDom());
     setBlocks([...blocksRef.current]);
-    placeCursorAtOffset(el, token.start);
+    placeCaret(token.blockId, token.start);
   }
 
   // The total lands at the answer spot the user placed: the place they
@@ -1178,8 +1681,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     if (!target) target = [...current].reverse().find(isTextBlock) || null;
     if (!target) {
       const fresh = newBlock("p", display);
-      emit([...current, fresh]);
-      focusBlock(fresh.id);
+      emit([...current, fresh], { blockId: fresh.id, offset: display.length });
       return;
     }
     const el = refs.current.get(target.id);
@@ -1197,9 +1699,9 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     const trail = after && !/^[\s).,;:]/.test(after) ? " " : "";
     const insert = `${lead}${display}${trail}`;
     insertTextAtOffset(el, offset, insert);
-    syncBlockText(target.id);
+    publish(syncFromDom());
     setBlocks([...blocksRef.current]);
-    placeCursorAtOffset(el, offset + insert.length);
+    placeCaret(target.id, offset + insert.length);
   }
 
   function applyNumOperator(op: string) {
@@ -1216,7 +1718,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     }
     const spot = answerCursor ?? savedCursorRef.current;
     exitNumSelect();
-    // Let contentEditable switch back on before inserting + focusing.
+    // Let the sheet become editable again before inserting + focusing.
     requestAnimationFrame(() => insertAnswerAtCursor(result.display, spot));
   }
 
@@ -1242,11 +1744,11 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         if (domRange) domRange.deleteContents();
       }
       if (!(el.textContent || "").trim()) el.innerHTML = "";
-      syncBlockText(blockId);
       if (!cursorSpot && ranges.length) {
         cursorSpot = { blockId, offset: ranges[ranges.length - 1].start };
       }
     }
+    publish(syncFromDom());
     exitNumSelect();
     setBlocks([...blocksRef.current]);
     // Land the typing cursor where the first deleted number was.
@@ -1254,45 +1756,63 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
       const spot = cursorSpot;
       requestAnimationFrame(() => {
         const el = refs.current.get(spot.blockId);
-        if (el) placeCursorAtOffset(el, Math.min(spot.offset, (el.textContent || "").length));
+        if (el) placeCaret(spot.blockId, Math.min(spot.offset, (el.textContent || "").length));
       });
     }
   }
 
-  function handleInput(block: NoteBlock) {
-    const el0 = refs.current.get(block.id);
-    if (el0 && !(el0.textContent || "").trim() && el0.innerHTML !== "") el0.innerHTML = "";
-    const next = syncBlockText(block.id);
-    // Markdown shortcuts typed at line start become styled blocks, so the
-    // user never sees raw symbols: "1. " numbered, "- " bullet,
-    // "- [ ] " checklist, "# " heading, "> " quote. Convert only when the
-    // cursor sits right after the prefix+space that was just typed.
-    const meNow = next.find((b) => b.id === block.id);
+  // Typing inside one line: sync the model, then the in-sheet magic —
+  // markdown shortcuts, slash tables, live calculation answers.
+  function handleInput() {
+    if (numMenu) setNumMenu(null);
+    const info = selectionInfo();
+    const next = syncFromDom();
+    publish(next);
+    const blockId = info?.start.blockId;
+    const meNow = blockId ? next.find((b) => b.id === blockId) : undefined;
+    if (!meNow || !isTextBlock(meNow)) {
+      setBlocks([...blocksRef.current]);
+      return;
+    }
+    const edit = refs.current.get(meNow.id);
+    if (edit && !(edit.textContent || "").trim() && edit.innerHTML !== "") {
+      edit.innerHTML = "";
+      placeCaret(meNow.id, 0);
+    }
     // Slash insert, Notion-style but simpler: type /စာရင်း or /ဝန်ထမ်း
     // (or /ledger, /hr) on its own line and the table appears in-sheet.
-    if (meNow && meNow.type === "p") {
+    if (meNow.type === "p") {
       const slash = meNow.text.trim().toLowerCase();
       const slashType =
         slash === "/ledger" || slash === "/accounting" || slash === "/စာရင်း" || slash === "/စာရင်းဇယား"
           ? "ledger"
           : slash === "/hr" || slash === "/ဝန်ထမ်း" || slash === "/လစာ"
             ? "hr"
-            : null;
+            : slash === "/table" || slash === "/ဇယား"
+              ? "table"
+              : null;
       if (slashType) {
         const table = newBlock(
           slashType,
           slashType === "ledger"
             ? serializeLedger(0, [])
-            : serializeHr({ standardHours: 8, overtimeRate: 1.5, workDays: 26 }, [], [])
+            : slashType === "table"
+              ? serializeTable([["", ""], ["", ""], ["", ""]])
+              : serializeHr({ standardHours: 8, overtimeRate: 1.5, workDays: 26 }, [], [])
         );
         const fresh = newBlock("p");
-        const idx = next.findIndex((b) => b.id === block.id);
-        emit([...next.slice(0, idx), table, fresh, ...next.slice(idx + 1)]);
-        setFocusedId(table.id);
+        const idx = next.findIndex((b) => b.id === meNow.id);
+        emit([...next.slice(0, idx), table, fresh, ...next.slice(idx + 1)], {
+          blockId: fresh.id,
+          offset: 0,
+        });
         return;
       }
     }
-    if (meNow && meNow.type === "p") {
+    // Markdown shortcuts typed at line start become styled blocks, so
+    // the user never sees raw symbols. Convert only when the cursor
+    // sits right after the prefix+space that was just typed.
+    if (meNow.type === "p" && info) {
       const shortcuts: { re: RegExp; type: NoteBlock["type"] }[] = [
         { re: /^- \[( |x|X)\] /, type: "check" },
         { re: /^\d+[.)] /, type: "number" },
@@ -1305,25 +1825,31 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
       for (const sc of shortcuts) {
         const m = meNow.text.match(sc.re);
         if (!m) continue;
-        const el = refs.current.get(block.id);
-        const sel = window.getSelection();
-        let offset: number | null = null;
-        if (el && sel && sel.rangeCount && sel.anchorNode && el.contains(sel.anchorNode)) {
-          const before = sel.getRangeAt(0).cloneRange();
-          before.selectNodeContents(el);
-          before.setEnd(sel.anchorNode, sel.anchorOffset);
-          offset = before.toString().length;
-        }
-        if (offset !== m[0].length) break;
+        if (info.start.offset !== m[0].length) break;
         const rest = meNow.text.slice(m[0].length);
-        const converted = next.map((b) =>
-          b.id === block.id
-            ? { ...b, type: sc.type, text: rest, ...(sc.type === "check" ? { checked: /x/i.test(m[1] || "") } : {}) }
-            : b
+        if (edit) edit.innerHTML = inlineToHtml(rest);
+        emit(
+          next.map((b) =>
+            b.id === meNow.id
+              ? { ...b, type: sc.type, text: rest, ...(sc.type === "check" ? { checked: /x/i.test(m[1] || "") } : {}) }
+              : b
+          ),
+          { blockId: meNow.id, offset: 0 }
         );
-        if (el) el.innerHTML = inlineToHtml(rest);
-        emit(converted);
-        focusBlock(block.id, false);
+        return;
+      }
+    }
+    if (meNow.type === "bullet" && info) {
+      const m = meNow.text.match(/^\[( |x|X)\] /);
+      if (m && info.start.offset === m[0].length) {
+        const rest = meNow.text.slice(m[0].length);
+        if (edit) edit.innerHTML = inlineToHtml(rest);
+        emit(
+          next.map((b) =>
+            b.id === meNow.id ? { ...b, type: "check" as const, text: rest, checked: /x/i.test(m[1]) } : b
+          ),
+          { blockId: meNow.id, offset: 0 }
+        );
         return;
       }
     }
@@ -1332,231 +1858,120 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     const calcs = evaluateNoteCalculations(md);
     let line = 0;
     for (const b of next) {
-      if (b.id === block.id) break;
-      line += (b.type === "code" || b.type === "ledger" || b.type === "hr") ? b.text.split("\n").length + 2 : 1;
+      if (b.id === meNow.id) break;
+      line += b.type === "table" ? b.text.split("\n").length + 1 : (b.type === "code" || b.type === "ledger" || b.type === "hr") ? b.text.split("\n").length + 2 : 1;
     }
     const calc = calcs.find((c) => c.line === line);
-    if (calc?.answered && calc.stale) {
-      const el = refs.current.get(block.id);
-      const current = next.find((b) => b.id === block.id);
-      if (el && current) {
-        const updated = current.text.replace(/=\s*-?[\d,]+(?:\.\d+)?\s*$/, `= ${calc.display}`);
-        if (updated !== current.text) {
-          const sel = window.getSelection();
-          const offset = sel && sel.rangeCount ? sel.getRangeAt(0).startOffset : null;
-          el.innerHTML = inlineToHtml(updated);
-          if (offset !== null) {
-            const range = document.createRange();
-            const textNode = el.firstChild;
-            if (textNode) {
-              range.setStart(textNode, Math.min(offset, (textNode.textContent || "").length));
-              range.collapse(true);
-              sel?.removeAllRanges();
-              sel?.addRange(range);
-            }
-          }
-          const fixed = next.map((b) => (b.id === block.id ? { ...b, text: updated } : b));
-          blocksRef.current = fixed;
-          setBlocks(fixed);
-          const fixedMd = serializeNoteBlocks(fixed);
-          lastEmitted.current = fixedMd;
-          onChange(fixedMd);
-        }
+    if (calc?.answered && calc.stale && edit) {
+      const updated = meNow.text.replace(/=\s*-?[\d,]+(?:\.\d+)?\s*$/, `= ${calc.display}`);
+      if (updated !== meNow.text) {
+        const offset = info?.start.offset ?? null;
+        edit.innerHTML = inlineToHtml(updated);
+        if (offset !== null) placeCaret(meNow.id, Math.min(offset, (edit.textContent || "").length));
+        const fixed = next.map((b) => (b.id === meNow.id ? { ...b, text: updated } : b));
+        publish(fixed);
+        setBlocks(fixed);
+        return;
       }
     }
     // Keep React state in step for calc chips / numbering.
     setBlocks([...blocksRef.current]);
   }
 
-  function handleEnter(block: NoteBlock, e: React.KeyboardEvent) {
-    if (e.shiftKey) return; // line break inside block
-    e.preventDefault();
-    const current = syncBlockText(block.id);
-    const index = current.findIndex((b) => b.id === block.id);
-    const me = current[index];
-    const calc = calculations.get(block.id);
-
-    // Calculation: "12+3=" + Enter writes the answer, then new block.
-    if (calc && me.text.trim().endsWith("=")) {
-      const el = refs.current.get(block.id);
-      const answered = `${me.text.replace(/\s+$/, "")} ${calc.display}`;
-      if (el) el.innerHTML = inlineToHtml(answered);
-      const withAnswer = current.map((b) => (b.id === block.id ? { ...b, text: answered } : b));
-      const fresh = newBlock("p");
-      const next = [...withAnswer.slice(0, index + 1), fresh, ...withAnswer.slice(index + 1)];
-      emit(next);
-      focusBlock(fresh.id, false);
-      return;
-    }
-
-    const listTypes: NoteBlock["type"][] = ["bullet", "number", "check", "quote"];
-    if (listTypes.includes(me.type) && !me.text.trim()) {
-      // Empty list item + Enter exits the list.
-      const next = current.map((b) => (b.id === block.id ? { ...b, type: "p" as const, checked: undefined } : b));
-      emit(next);
-      focusBlock(block.id, false);
-      return;
-    }
-    const nextType = listTypes.includes(me.type) ? me.type : "p";
-    // Split at cursor: text after the cursor moves to the new block.
-    let afterText = "";
-    const el = refs.current.get(block.id);
-    const sel = window.getSelection();
-    if (el && sel && sel.rangeCount) {
-      const range = sel.getRangeAt(0);
-      const afterRange = range.cloneRange();
-      afterRange.selectNodeContents(el);
-      afterRange.setStart(range.endContainer, range.endOffset);
-      const holder = document.createElement("div");
-      holder.appendChild(afterRange.cloneContents());
-      afterText = [...holder.childNodes].map(nodeToMarkdown).join("");
-      if (afterText) {
-        afterRange.deleteContents();
-        const trimmed = syncBlockText(block.id);
-        const fresh = newBlock(nextType, afterText);
-        const idx = trimmed.findIndex((b) => b.id === block.id);
-        emit([...trimmed.slice(0, idx + 1), fresh, ...trimmed.slice(idx + 1)]);
-        focusBlock(fresh.id, false);
-        return;
-      }
-    }
-    const fresh = newBlock(nextType);
-    const next = [...current.slice(0, index + 1), fresh, ...current.slice(index + 1)];
-    emit(next);
-    focusBlock(fresh.id, false);
-  }
-
-  function handleBackspace(block: NoteBlock, e: React.KeyboardEvent) {
-    const el = refs.current.get(block.id);
-    const sel = window.getSelection();
-    if (!el || !sel || !sel.isCollapsed || sel.rangeCount === 0) return;
-    const range = sel.getRangeAt(0);
-    const before = range.cloneRange();
-    before.selectNodeContents(el);
-    before.setEnd(range.startContainer, range.startOffset);
-    const atStart = before.toString().length === 0;
-    if (!atStart) return;
-    const current = syncBlockText(block.id);
-    const index = current.findIndex((b) => b.id === block.id);
-    const me = current[index];
-    if (me.type !== "p") {
-      e.preventDefault();
-      emit(current.map((b) => (b.id === block.id ? { ...b, type: "p" as const, checked: undefined } : b)));
-      focusBlock(block.id, false);
-      return;
-    }
-    if (index === 0) return;
-    e.preventDefault();
-    const prev = current[index - 1];
-    if (prev.type === "ledger" || prev.type === "hr") {
-      // Structured table rows are edited in their own fields; never merge
-      // following prose into the table storage text.
-      e.preventDefault();
-      return;
-    }
-    if (prev.type === "divider") {
-      emit(current.filter((b) => b.id !== prev.id));
-      focusBlock(block.id, false);
-      return;
-    }
-    const prevEl = refs.current.get(prev.id);
-    if (prevEl && el) {
-      // Merge this block's content into the previous one.
-      const mergedText = prev.text + me.text;
-      prevEl.innerHTML = inlineToHtml(mergedText);
-      const next = current
-        .map((b) => (b.id === prev.id ? { ...b, text: mergedText } : b))
-        .filter((b) => b.id !== block.id);
-      emit(next);
-      requestAnimationFrame(() => {
-        const target = refs.current.get(prev.id);
-        if (!target) return;
-        target.focus();
-        const textNode = target.firstChild;
-        const r = document.createRange();
-        if (textNode) r.setStart(textNode, Math.min(prev.text.length, (textNode.textContent || "").length));
-        else r.selectNodeContents(target);
-        r.collapse(true);
-        const s = window.getSelection();
-        s?.removeAllRanges();
-        s?.addRange(r);
-      });
-    }
-  }
-
   function setBlockType(type: NoteBlock["type"]) {
-    const id = focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
+    const info = selectionInfo();
+    const id = info?.start.blockId || focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
     if (!id) return;
-    const current = syncBlockText(id);
+    const current = syncFromDom();
     const me = current.find((b) => b.id === id);
-    if (!me || me.type === "ledger" || me.type === "hr") return;
+    if (!me || !isTextBlock(me)) return;
     const nextType = me.type === type ? "p" : type;
-    emit(current.map((b) => (b.id === id ? { ...b, type: nextType, checked: nextType === "check" ? !!b.checked : undefined } : b)));
-    focusBlock(id);
+    emit(
+      current.map((b) => (b.id === id ? { ...b, type: nextType, checked: nextType === "check" ? !!b.checked : undefined } : b)),
+      { blockId: id, offset: info?.start.blockId === id ? info.start.offset : (refs.current.get(id)?.textContent || "").length }
+    );
   }
 
   function format(command: string, value?: string) {
-    const id = focusedId;
-    const el = id ? refs.current.get(id) : null;
-    if (el) el.focus();
     document.execCommand("styleWithCSS", false, command === "hiliteColor" ? "true" : "false");
     document.execCommand(command, false, value);
-    if (id) handleInput(blocksRef.current.find((b) => b.id === id) || newBlock("p"));
+    handleInput();
   }
 
   function insertDivider() {
-    const id = focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
-    const current = id ? syncBlockText(id) : blocksRef.current;
+    const info = selectionInfo();
+    const id = info?.start.blockId || focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
+    const current = syncFromDom();
     const index = id ? current.findIndex((b) => b.id === id) : current.length - 1;
     const divider = newBlock("divider");
     const fresh = newBlock("p");
-    emit([...current.slice(0, index + 1), divider, fresh, ...current.slice(index + 1)]);
-    focusBlock(fresh.id, false);
+    emit([...current.slice(0, index + 1), divider, fresh, ...current.slice(index + 1)], {
+      blockId: fresh.id,
+      offset: 0,
+    });
   }
 
-  // One tap from inside the sheet: accounting / HR tables drop in at the
-  // cursor like any other block — no template hunt, no separate app feel.
-  function insertStructured(type: "ledger" | "hr") {
-    const id = focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
-    const current = id ? syncBlockText(id) : blocksRef.current;
+  // One tap from inside the sheet: accounting / HR tables drop in at
+  // the cursor like any other block — no template hunt, no card feel.
+  function insertStructured(type: "ledger" | "hr" | "table") {
+    const info = selectionInfo();
+    const id = info?.start.blockId || focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
+    const current = syncFromDom();
     const index = id ? current.findIndex((b) => b.id === id) : current.length - 1;
     const table = newBlock(
       type,
       type === "ledger"
         ? serializeLedger(0, [])
-        : serializeHr({ standardHours: 8, overtimeRate: 1.5, workDays: 26 }, [], [])
+        : type === "table"
+          ? serializeTable([["", ""], ["", ""], ["", ""]])
+          : serializeHr({ standardHours: 8, overtimeRate: 1.5, workDays: 26 }, [], [])
     );
     const fresh = newBlock("p");
     const focused = current[index];
     if (focused && focused.type === "p" && !focused.text.trim()) {
-      emit([...current.slice(0, index), table, fresh, ...current.slice(index + 1)]);
+      emit([...current.slice(0, index), table, fresh, ...current.slice(index + 1)], {
+        blockId: fresh.id,
+        offset: 0,
+      });
     } else {
-      emit([...current.slice(0, index + 1), table, fresh, ...current.slice(index + 1)]);
+      emit([...current.slice(0, index + 1), table, fresh, ...current.slice(index + 1)], {
+        blockId: fresh.id,
+        offset: 0,
+      });
     }
-    setFocusedId(table.id);
   }
 
   // Voice dictation appends into the focused (or last) block.
   useEffect(() => {
     registerInsertText((text: string) => {
-      const current = blocksRef.current;
-      const target = current.find((b) => b.id === focusedId && b.type !== "ledger" && b.type !== "hr" && b.type !== "divider") || [...current].reverse().find((b) => b.type !== "divider" && b.type !== "ledger" && b.type !== "hr");
+      const current = syncFromDom();
+      const target =
+        current.find((b) => b.id === focusedId && isTextBlock(b)) ||
+        [...current].reverse().find(isTextBlock);
       if (!target) return;
-      const el = refs.current.get(target.id);
       const merged = target.text ? `${target.text} ${text}` : text;
+      const el = refs.current.get(target.id);
       if (el) el.innerHTML = inlineToHtml(merged);
-      emit(current.map((b) => (b.id === target.id ? { ...b, text: merged } : b)));
-      focusBlock(target.id);
+      emit(
+        current.map((b) => (b.id === target.id ? { ...b, text: merged } : b)),
+        { blockId: target.id, offset: (el?.textContent || merged).length }
+      );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusedId]);
 
   useEffect(() => {
     if (!autoFocus) return;
-    const first = blocksRef.current.find((b) => b.type !== "divider" && b.type !== "ledger" && b.type !== "hr");
-    if (first) focusBlock(first.id, false);
+    const first = blocksRef.current.find(isTextBlock);
+    if (first) placeCaret(first.id, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function blockFromEvent(e: React.SyntheticEvent): NoteBlock | null {
+    const holder = (e.target as HTMLElement).closest?.("[data-block-id]") as HTMLElement | null;
+    if (!holder?.dataset.blockId) return null;
+    return blocksRef.current.find((b) => b.id === holder.dataset.blockId) || null;
+  }
 
   const focusedType = blocks.find((b) => b.id === focusedId)?.type;
   const numSelectActive = selectedKeys !== null;
@@ -1567,15 +1982,134 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
 
   return (
     <div className="note-blocks-wrap" ref={wrapRef}>
-      <div className="note-blocks" role="textbox" aria-label="Note content" aria-multiline="true">
-        {blocks.map((block, index) => {
+      <div
+        ref={rootRef}
+        className="note-blocks"
+        role="textbox"
+        aria-label="Note content"
+        aria-multiline="true"
+        contentEditable={!numSelectActive}
+        suppressContentEditableWarning
+        onInput={handleInput}
+        onPointerDown={() => {
+          if (!numSelectActive) captureCaretBeforeTap();
+        }}
+        onClick={(e) => {
+          const block = blockFromEvent(e);
+          if (!block) {
+            // Tapping the empty sheet below the last line: continue
+            // writing there instead of hitting a dead area. A drag
+            // selection also lands its click on the root (common
+            // ancestor) — never collapse a live selection for this.
+            if (numSelectActive) return;
+            if (window.getSelection()?.isCollapsed === false) return;
+            const root = rootRef.current;
+            const lastEl = root?.lastElementChild as HTMLElement | null;
+            if (lastEl && e.clientY < lastEl.getBoundingClientRect().bottom) return;
+            const current = syncFromDom();
+            const last = current[current.length - 1];
+            if (last && isTextBlock(last) && !last.text.trim()) {
+              placeCaret(last.id, 0);
+            } else {
+              const fresh = newBlock("p");
+              emit([...current, fresh], { blockId: fresh.id, offset: 0 });
+            }
+            return;
+          }
+          if (!isTextBlock(block)) return;
+          if (numSelectActive) {
+            // Tapping the sheet while selecting only moves the
+            // answer spot; number highlights handle toggling.
+            placeAnswerCursor(block, e.clientX, e.clientY);
+            return;
+          }
+          if (window.getSelection()?.isCollapsed === false) return;
+          handleNumberTap(block, e.clientX, e.clientY);
+        }}
+        onContextMenu={(e) => {
+          // Long-press on a number shows our menu, not the browser's.
+          // Long-press elsewhere keeps native paste / selection handles.
+          const block = blockFromEvent(e);
+          if (block && isTextBlock(block) && handleNumberTap(block, e.clientX, e.clientY)) {
+            e.preventDefault();
+          }
+        }}
+        onPaste={(e) => {
+          const files = [...e.clipboardData.files];
+          if (files.length) return; // parent handles file paste
+          e.preventDefault();
+          const text = e.clipboardData.getData("text/plain");
+          if (!text) return;
+          const info = selectionInfo();
+          if (!text.includes("\n") && info && info.start.blockId === info.end.blockId && !info.start.island) {
+            document.execCommand("insertText", false, text);
+            return;
+          }
+          if (!info) return;
+          // Multi-line paste becomes real blocks (lists/headings/tables
+          // in the pasted text land styled), caret at the paste end.
+          const current = syncFromDom();
+          let base = current;
+          let caretBlockId = info.start.blockId;
+          let caretOffset = info.start.offset;
+          if (!info.collapsed) {
+            const deleted = deleteSelectionModel(current, info.start, info.end, "");
+            if (!deleted) return;
+            base = deleted.next;
+            caretBlockId = deleted.caret.blockId;
+            caretOffset = deleted.caret.offset;
+          }
+          const idx = base.findIndex((b) => b.id === caretBlockId);
+          const host = base[idx];
+          if (!host || !isTextBlock(host)) return;
+          const pasted = parseNoteBlocks(text.replace(/\r\n?/g, "\n")).map((b) => ({
+            ...b,
+            id: newBlock(b.type).id,
+          }));
+          const lastPasted = pasted[pasted.length - 1];
+          const cut = markdownOffset(host.text, caretOffset);
+          const prefix = host.text.slice(0, cut);
+          const suffix = host.text.slice(cut);
+          if (!prefix && !suffix) {
+            const editEl = refs.current.get(host.id);
+            if (editEl) editEl.dataset.blockId = "";
+            emit([...base.slice(0, idx), ...pasted, ...base.slice(idx + 1)], {
+              blockId: lastPasted.id,
+              offset: lastPasted.text.length,
+            });
+            return;
+          }
+          const first = { ...pasted[0], type: host.type, text: prefix + pasted[0].text, checked: host.checked };
+          const last = { ...lastPasted, text: lastPasted.text + suffix };
+          const middle = pasted.slice(1, -1);
+          const next =
+            pasted.length === 1
+              ? [...base.slice(0, idx), { ...host, text: prefix + pasted[0].text + suffix }, ...base.slice(idx + 1)]
+              : [...base.slice(0, idx), first, ...middle, last, ...base.slice(idx + 1)];
+          const edit = refs.current.get(host.id);
+          if (edit) edit.dataset.blockId = "";
+          emit(next, {
+            blockId: pasted.length === 1 ? host.id : last.id,
+            offset: (pasted.length === 1 ? prefix.length : 0) + lastPasted.text.length,
+          });
+        }}
+      >
+        {blocks.map((block) => {
           if (block.type === "number") numberCounter += 1;
           else numberCounter = 0;
+          const marker =
+            block.type === "bullet" ? "•" : block.type === "number" ? `${numberCounter}.` : undefined;
           const calc = calculations.get(block.id);
           const showCalcChip = calc && (block.text.trim().endsWith("=") || calc.stale);
           if (block.type === "ledger") {
             return (
-              <div key={block.id} className="note-block ledger" onFocus={() => setFocusedId(block.id)}>
+              <div
+                key={block.id}
+                data-block-id={block.id}
+                contentEditable={false}
+                className="note-block ledger"
+                onFocus={() => setFocusedId(block.id)}
+              >
                 <LedgerBlock
                   text={block.text}
                   onChange={(text) => {
@@ -1589,8 +2123,34 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
           }
           if (block.type === "hr") {
             return (
-              <div key={block.id} className="note-block hr" onFocus={() => setFocusedId(block.id)}>
+              <div
+                key={block.id}
+                data-block-id={block.id}
+                contentEditable={false}
+                className="note-block hr"
+                onFocus={() => setFocusedId(block.id)}
+              >
                 <HrBlock
+                  text={block.text}
+                  onChange={(text) => {
+                    const current = blocksRef.current;
+                    emit(current.map((b) => (b.id === block.id ? { ...b, text } : b)));
+                  }}
+                  onRemove={() => emit(blocksRef.current.filter((b) => b.id !== block.id))}
+                />
+              </div>
+            );
+          }
+          if (block.type === "table") {
+            return (
+              <div
+                key={block.id}
+                data-block-id={block.id}
+                contentEditable={false}
+                className="note-block table"
+                onFocus={() => setFocusedId(block.id)}
+              >
+                <TableBlock
                   text={block.text}
                   onChange={(text) => {
                     const current = blocksRef.current;
@@ -1603,10 +2163,11 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
           }
           if (block.type === "divider") {
             return (
-              <div key={block.id} className="note-block divider">
+              <div key={block.id} data-block-id={block.id} contentEditable={false} className="note-block divider">
                 <hr />
                 <button
                   aria-label="Remove divider"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => emit(blocksRef.current.filter((b) => b.id !== block.id))}
                 >×</button>
               </div>
@@ -1619,16 +2180,20 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
                 ? "ဖြည့်ပါ…"
                 : "";
           return (
-            <div key={block.id} className={`note-block ${block.type} ${block.checked ? "done" : ""}`}>
-              {block.type === "bullet" && <span className="note-block-marker" aria-hidden="true">•</span>}
-              {block.type === "number" && <span className="note-block-marker number" aria-hidden="true">{numberCounter}.</span>}
+            <div
+              key={block.id}
+              data-block-id={block.id}
+              data-marker={marker}
+              className={`note-block ${block.type} ${block.checked ? "done" : ""}`}
+            >
               {block.type === "check" && (
                 <button
+                  contentEditable={false}
                   className={`note-check ${block.checked ? "checked" : ""}`}
                   aria-label={block.checked ? "Mark not done" : "Mark done"}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    const current = syncBlockText(block.id);
+                    const current = syncFromDom();
                     emit(current.map((b) => (b.id === block.id ? { ...b, checked: !b.checked } : b)));
                   }}
                 >{block.checked ? "✓" : ""}</button>
@@ -1646,63 +2211,29 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
                   }
                 }}
                 className="note-block-edit"
-                contentEditable={!numSelectActive}
-                suppressContentEditableWarning
                 data-placeholder={placeholder}
-                onFocus={() => setFocusedId(block.id)}
-                onInput={() => {
-                  if (numMenu) setNumMenu(null);
-                  handleInput(block);
-                }}
-                onPointerDown={() => {
-                  if (!numSelectActive) captureCaretBeforeTap();
-                }}
-                onClick={(e) => {
-                  if (numSelectActive) {
-                    // Tapping the sheet while selecting only moves the
-                    // answer spot; number highlights handle toggling.
-                    placeAnswerCursor(block, e.clientX, e.clientY);
-                    return;
-                  }
-                  if (window.getSelection()?.isCollapsed === false) return;
-                  handleNumberTap(block, e.clientX, e.clientY);
-                }}
-                onContextMenu={(e) => {
-                  // Long-press on a number shows our menu, not the
-                  // browser's. Long-press elsewhere keeps native paste etc.
-                  if (handleNumberTap(block, e.clientX, e.clientY)) e.preventDefault();
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleEnter(block, e);
-                  else if (e.key === "Backspace") handleBackspace(block, e);
-                }}
-                onPaste={(e) => {
-                  const files = [...e.clipboardData.files];
-                  if (files.length) return; // parent handles file paste via bubbling? no: handled below
-                  e.preventDefault();
-                  const text = e.clipboardData.getData("text/plain");
-                  document.execCommand("insertText", false, text);
-                }}
               />
               {showCalcChip && (
                 <button
+                  contentEditable={false}
                   className="note-calc-chip"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     const el = refs.current.get(block.id);
-                    const current = syncBlockText(block.id);
+                    const current = syncFromDom();
                     const me = current.find((b) => b.id === block.id);
                     if (!me) return;
                     const answered = me.text.trim().endsWith("=")
                       ? `${me.text.replace(/\s+$/, "")} ${calc.display}`
                       : me.text.replace(/=\s*-?[\d,]+(?:\.\d+)?\s*$/, `= ${calc.display}`);
                     if (el) el.innerHTML = inlineToHtml(answered);
-                    emit(current.map((b) => (b.id === block.id ? { ...b, text: answered } : b)));
-                    focusBlock(block.id);
+                    emit(current.map((b) => (b.id === block.id ? { ...b, text: answered } : b)), {
+                      blockId: block.id,
+                      offset: (el?.textContent || answered).length,
+                    });
                   }}
                 >= {calc.display}</button>
               )}
-              <span className="note-block-index" aria-hidden="true">{index === -1 ? "" : ""}</span>
             </div>
           );
         })}
@@ -1823,6 +2354,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         <button onMouseDown={(e) => e.preventDefault()} onClick={insertDivider} aria-label="Divider">—</button>
         <button className={focusedType === "ledger" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => insertStructured("ledger")}>🧾 စာရင်း</button>
         <button className={focusedType === "hr" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => insertStructured("hr")}>👥 HR</button>
+        <button className={focusedType === "table" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => insertStructured("table")}>▦ ဇယား</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onAttachClick}>📎 File</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onVoiceClick} className={listening ? "active" : ""}>{listening ? "● နားထောင်နေသည်" : "🎙 Voice"}</button>
       </div>

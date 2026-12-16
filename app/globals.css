@@ -912,14 +912,18 @@ button.note-stat{cursor:pointer}
 .note-num-del:active{transform:scale(.94)}
 .note-num-del:disabled{opacity:.35;cursor:default}
 .note-num-close{flex:0 0 auto;width:32px;height:36px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--muted);font-size:14px;cursor:pointer}
-.note-blocks{flex:1;min-height:38dvh;padding:8px 2px 18px}
-.note-block{display:flex;align-items:flex-start;gap:9px;padding:3px 0;border-radius:10px}
-.note-block-marker{flex:0 0 20px;text-align:center;color:var(--accent);font-weight:800;line-height:1.85;font-size:15px}
-.note-block-marker.number{font-size:13.5px;color:var(--muted)}
-.note-check{flex:0 0 23px;width:23px;height:23px;margin-top:4px;border:2px solid var(--line);border-radius:7px;background:var(--surface);color:#fff;font-size:13px;font-weight:900;cursor:pointer;display:grid;place-items:center;padding:0;transition:background .15s,border-color .15s}
+/* One editable surface for the whole sheet: caret, selection and the
+   phone keyboard flow across lines; markers are CSS, never DOM text. */
+.note-blocks{flex:1;min-height:38dvh;padding:8px 2px 18px;outline:0;caret-color:var(--accent);-webkit-tap-highlight-color:transparent}
+.note-block{position:relative;display:flex;align-items:flex-start;gap:9px;padding:3px 0;border-radius:10px}
+.note-block.bullet,.note-block.number{padding-left:29px}
+.note-block.bullet::before,.note-block.number::before{content:attr(data-marker);position:absolute;left:0;top:4px;width:20px;text-align:center;color:var(--accent);font-weight:800;line-height:1.85;font-size:15px;pointer-events:none;user-select:none}
+.note-block.number::before{font-size:13.5px;color:var(--muted)}
+.note-block.check{padding-left:32px}
+.note-check{position:absolute;left:0;top:7px;width:23px;height:23px;border:2px solid var(--line);border-radius:7px;background:var(--surface);color:#fff;font-size:13px;font-weight:900;cursor:pointer;display:grid;place-items:center;padding:0;transition:background .15s,border-color .15s}
 .note-check.checked{background:linear-gradient(135deg,#22c55e,#14b8a6);border-color:transparent}
 .note-block.done .note-block-edit{opacity:.5;text-decoration:line-through}
-.note-block-edit{flex:1;min-width:0;outline:0;font-size:15.5px;line-height:1.85;padding:1px 2px;overflow-wrap:anywhere;white-space:pre-wrap}
+.note-block-edit{flex:1;min-width:0;min-height:1.85em;outline:0;font-size:15.5px;line-height:1.85;padding:1px 2px;overflow-wrap:anywhere;white-space:pre-wrap}
 .note-block-edit:empty::before{content:attr(data-placeholder);color:var(--muted);opacity:.55;pointer-events:none}
 .note-block.h1 .note-block-edit{font-size:24px;font-weight:850;line-height:1.5;letter-spacing:-.01em}
 .note-block.h2 .note-block-edit{font-size:19px;font-weight:800;line-height:1.55;margin-top:10px}
@@ -1037,7 +1041,7 @@ html[data-theme="light"] .note-calc-chip{color:#15803d}
    No card chrome — no border box, shadow, or filled panel. A quiet
    title line, hairline rows, one total line underneath, so the table
    feels like part of the note sheet itself. */
-.note-block.ledger,.note-block.hr{display:block;padding:10px 0}
+.note-block.ledger,.note-block.hr,.note-block.table{display:block;padding:10px 0}
 .note-sheet{margin:2px 0}
 .note-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 0 6px}
 .note-sheet-head>strong{font-size:14px;font-weight:850}
@@ -1145,6 +1149,20 @@ html[data-theme="light"] .hr-status button.active.absent{color:#dc2626}
 .salary-result{grid-area:result;display:flex;flex-direction:column;align-items:flex-end;gap:1px;white-space:nowrap}
 .salary-result span{color:var(--muted);font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .salary-result strong{font-size:15.5px;font-variant-numeric:tabular-nums}
+/* Generic table: hairline grid in the sheet, no card chrome. */
+.note-table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.note-table-grid{display:grid;border-top:1px solid var(--line)}
+.note-table-row{display:contents}
+.note-table-cell{position:relative;border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent);border-right:1px solid color-mix(in srgb,var(--line) 45%,transparent);min-width:0}
+.note-table-row.head .note-table-cell{background:rgba(127,140,255,.07)}
+.note-table-cell input{width:100%;height:40px;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:14.5px;padding:0 24px 0 8px;border-radius:0}
+.note-table-row.head .note-table-cell input{font-weight:850}
+.note-table-cell input:focus{background:rgba(127,140,255,.1);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.note-table-cell input::placeholder{color:var(--muted);opacity:.55;font-weight:600}
+.note-table-col-del{position:absolute;right:1px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;background:transparent;color:var(--muted);font-size:13px;cursor:pointer;border-radius:6px;padding:0;opacity:.55}
+.note-table-col-del:hover{opacity:1;color:#f87171}
+.note-table-row-del{align-self:center;width:28px;height:32px;border:0;background:transparent;color:var(--muted);font-size:15px;cursor:pointer;border-radius:8px;padding:0;opacity:.55}
+.note-table-row-del:hover{opacity:1;color:#f87171}
 .note-sheet button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(min-width:700px){
   .note-sheet-cols{display:grid;align-items:center;column-gap:8px;padding:7px 2px;border-bottom:1px solid var(--line);color:var(--muted);font-size:10.5px;font-weight:850;letter-spacing:.02em}

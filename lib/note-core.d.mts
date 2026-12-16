@@ -119,10 +119,14 @@ export function extractHrBlock(text: string): string | null;
 
 export type NoteBlock = {
   id: string;
-  type: "h1" | "h2" | "h3" | "p" | "bullet" | "number" | "check" | "quote" | "code" | "divider" | "ledger" | "hr";
+  type: "h1" | "h2" | "h3" | "p" | "bullet" | "number" | "check" | "quote" | "code" | "divider" | "ledger" | "hr" | "table";
   text: string;
   checked?: boolean;
 };
+export function parseTable(text: string): string[][];
+export function serializeTable(rows: string[][]): string;
+export function tableToTsv(rows: string[][]): string;
+export function tableToCsv(rows: string[][]): string;
 export function parseNoteBlocks(content: string): NoteBlock[];
 export function serializeNoteBlocks(blocks: NoteBlock[]): string;
 export type ReminderPreset = { id: string; label: string; at: number };
