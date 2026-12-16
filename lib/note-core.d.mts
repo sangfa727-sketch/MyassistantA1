@@ -56,10 +56,56 @@ export function serializeLedger(openingBalance: number | string, entries: Ledger
 export function summarizeLedger(openingBalance: number | string, entries: LedgerEntry[]): LedgerSummary;
 export function ledgerToTsv(openingBalance: number | string, entries: LedgerEntry[]): string;
 export function ledgerToCsv(openingBalance: number | string, entries: LedgerEntry[]): string;
+export function normalizeDateInput(value: unknown): string;
+export function normalizeTimeInput(value: unknown): string;
+export function timeToMinutes(value: unknown): number | null;
+export function extractLedgerBlock(text: string): string | null;
+
+export type HrSalaryMode = "monthly" | "daily" | "hourly";
+export type HrSettings = { standardHours: number; overtimeRate: number; workDays: number };
+export type HrSalary = { name: string; mode: HrSalaryMode; amount: string };
+export type HrEntry = {
+  date: string;
+  name: string;
+  clockIn: string;
+  clockOut: string;
+  breakMinutes: string;
+  note: string;
+};
+export type HrEmployeeSummary = {
+  name: string;
+  days: number;
+  workedHours: number;
+  regularHours: number;
+  overtimeHours: number;
+  incomplete: number;
+  mode: HrSalaryMode;
+  rate: number;
+  pay: number;
+};
+export type HrSummary = {
+  employees: HrEmployeeSummary[];
+  totalHours: number;
+  totalOvertimeHours: number;
+  totalPay: number;
+  settings: HrSettings;
+};
+export const HR_SALARY_MODES: { id: HrSalaryMode; labelMy: string }[];
+export function parseHr(text: string): { settings: HrSettings; salaries: HrSalary[]; entries: HrEntry[] };
+export function serializeHr(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): string;
+export function hrEntryHours(
+  entry: HrEntry,
+  standardHours?: number
+): { worked: number; regular: number; overtime: number; complete: boolean };
+export function summarizeHr(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): HrSummary;
+export function formatHours(value: number): string;
+export function hrToTsv(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): string;
+export function hrToCsv(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): string;
+export function extractHrBlock(text: string): string | null;
 
 export type NoteBlock = {
   id: string;
-  type: "h1" | "h2" | "h3" | "p" | "bullet" | "number" | "check" | "quote" | "code" | "divider" | "ledger";
+  type: "h1" | "h2" | "h3" | "p" | "bullet" | "number" | "check" | "quote" | "code" | "divider" | "ledger" | "hr";
   text: string;
   checked?: boolean;
 };

@@ -84,3 +84,24 @@
   formatting toolbar, custom-styled selects, reminder pill (native picker
   hidden behind it), in-app modal instead of browser prompt/confirm,
   single faint placeholder "ဒီမှာရေးလိုက်ပါ…" with no example text.
+
+## Sheet tables: accounting + HR (2026-12-16, user feedback)
+- Ledger data entry redesigned Notion-simple: one calm table row per entry
+  (description + amount lead; date + type pill below on phone, single grid
+  row with column headers on desktop), type is one pill with a small menu
+  instead of five chips per card, "+ အသစ်ထည့်မယ်" bottom row, Enter in
+  amount adds the next row. Storage format unchanged (```ledger fence),
+  so PR #53 notes open as before; totals/balance/copy TSV/CSV unchanged.
+- HR block (```hr fence): attendance rows (date, employee, clock in/out,
+  break minutes, note) with worked/regular/overtime hours auto-calculated
+  (overnight shifts handled), salary per employee (monthly divided by
+  workdays / daily prorated / hourly, overtime multiplier, standard hours
+  — all editable in "တွက်နည်း"), per-employee days/hours/pay summary,
+  copy TSV + CSV. On-device in the note, like the ledger.
+- Insert without templates: toolbar 🧾 စာရင်း / 👥 HR buttons, or type
+  /စာရင်း, /ဝန်ထမ်း (or /ledger, /hr) on its own line in the sheet.
+- A1 AI help gained 🧾 စာရင်းထုတ် / 👥 HR ထုတ်: the model is asked for
+  exactly the fenced ledger/hr format, the reply is validated with
+  extractLedgerBlock/extractHrBlock, and only a well-formed table is
+  inserted into the note — raw AI prose/symbols never land in the sheet.
+  Offline/Pages-only hosting keeps manual entry working, error stated.

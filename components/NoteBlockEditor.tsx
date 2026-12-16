@@ -10,17 +10,32 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  HR_SALARY_MODES,
   LEDGER_TYPES,
   evaluateNoteCalculations,
+  formatHours,
   formatNumber,
+  hrEntryHours,
+  hrToCsv,
+  hrToTsv,
   ledgerToCsv,
   ledgerToTsv,
   ledgerToday,
+  normalizeDateInput,
+  normalizeTimeInput,
+  parseHr,
   parseLedger,
+  parseLedgerAmount,
   parseNoteBlocks,
+  serializeHr,
   serializeLedger,
   serializeNoteBlocks,
+  summarizeHr,
   summarizeLedger,
+  type HrEntry,
+  type HrSalary,
+  type HrSalaryMode,
+  type HrSettings,
   type LedgerEntry,
   type LedgerTypeId,
   type NoteBlock,
@@ -102,6 +117,70 @@ let ledgerRowSeq = 0;
 const withRowIds = (entries: LedgerEntry[]): LedgerRow[] =>
   entries.map((entry) => ({ ...entry, rowId: `ledger-${Date.now()}-${++ledgerRowSeq}` }));
 
+async function copySheetText(text: string, setCopied: (v: boolean) => void) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  setCopied(true);
+  window.setTimeout(() => setCopied(false), 1800);
+}
+
+function downloadSheetCsv(name: string, csv: string) {
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function SheetHeadActions({
+  copied,
+  confirmRemove,
+  setConfirmRemove,
+  onCopy,
+  onCsv,
+  onRemove,
+  removeLabel,
+}: {
+  copied: boolean;
+  confirmRemove: boolean;
+  setConfirmRemove: (v: boolean) => void;
+  onCopy: () => void;
+  onCsv: () => void;
+  onRemove: () => void;
+  removeLabel: string;
+}) {
+  return (
+    <div className="note-sheet-actions">
+      <button type="button" onClick={onCopy}>{copied ? "✓ Copy ပြီးပြီ" : "⧉ Copy"}</button>
+      <button type="button" onClick={onCsv}>CSV</button>
+      {confirmRemove ? (
+        <>
+          <button type="button" className="danger" onClick={onRemove}>ဖျက်မယ်</button>
+          <button type="button" onClick={() => setConfirmRemove(false)}>မဖျက်ပါ</button>
+        </>
+      ) : (
+        <button type="button" className="icon" aria-label={removeLabel} onClick={() => setConfirmRemove(true)}>×</button>
+      )}
+    </div>
+  );
+}
+
+// Notion-simple accounting table inside the note sheet: one calm row per
+// entry, tap a cell to edit, "+ အသစ်ထည့်မယ်" at the bottom. The add
+// card of milestone 1 (date + five chips + fields stacked per entry) is
+// gone; type is one compact pill with a small menu.
 function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
   const initial = parseLedger(text);
   const [opening, setOpening] = useState(String(initial.openingBalance || ""));
@@ -109,6 +188,9 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
   const [copied, setCopied] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
+  const [openTypeRowId, setOpenTypeRowId] = useState<string | null>(null);
+  const descRefs = useRef(new Map<string, HTMLInputElement>());
+  const amountRefs = useRef(new Map<string, HTMLInputElement>());
   const lastEmitted = useRef(text);
   const summary = summarizeLedger(opening, rows);
 
@@ -135,7 +217,7 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
   function addRow() {
     const row: LedgerRow = {
       rowId: `ledger-${Date.now()}-${++ledgerRowSeq}`,
-      date: ledgerToday(),
+      date: rows[rows.length - 1]?.date || ledgerToday(),
       type: rows[rows.length - 1]?.type || "expense",
       description: "",
       amount: "",
@@ -144,145 +226,511 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
     setFocusRowId(row.rowId);
   }
 
-  async function copyLedger() {
-    const tsv = ledgerToTsv(opening, rows);
-    try {
-      await navigator.clipboard.writeText(tsv);
-    } catch {
-      const area = document.createElement("textarea");
-      area.value = tsv;
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand("copy");
-      area.remove();
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
-  }
-
-  function downloadCsv() {
-    const blob = new Blob(["\ufeff" + ledgerToCsv(opening, rows)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `a1-ledger-${ledgerToday()}.csv`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
-
   return (
-    <section className="note-ledger" aria-label="စာရင်းဇယား">
-      <header className="note-ledger-head">
+    <section className="note-sheet ledger" aria-label="စာရင်းဇယား">
+      <header className="note-sheet-head">
         <div>
           <strong>🧾 စာရင်းဇယား</strong>
           <small>ဝင်ငွေ • ထွက်ငွေ • အဝယ် • အရောင်း • အသုံးစရိတ်</small>
         </div>
-        <div className="note-ledger-actions">
-          <button type="button" onClick={() => void copyLedger()}>{copied ? "✓ Copy ပြီးပြီ" : "⧉ Copy"}</button>
-          <button type="button" onClick={downloadCsv}>CSV</button>
-          {confirmRemove ? (
-            <>
-              <button type="button" className="danger" onClick={onRemove}>ဖျက်မယ်</button>
-              <button type="button" onClick={() => setConfirmRemove(false)}>မဖျက်ပါ</button>
-            </>
-          ) : (
-            <button type="button" className="icon" aria-label="စာရင်းဇယား ဖျက်မယ်" onClick={() => setConfirmRemove(true)}>×</button>
-          )}
-        </div>
+        <SheetHeadActions
+          copied={copied}
+          confirmRemove={confirmRemove}
+          setConfirmRemove={setConfirmRemove}
+          onCopy={() => void copySheetText(ledgerToTsv(opening, rows), setCopied)}
+          onCsv={() => downloadSheetCsv(`a1-ledger-${ledgerToday()}.csv`, ledgerToCsv(opening, rows))}
+          onRemove={onRemove}
+          removeLabel="စာရင်းဇယား ဖျက်မယ်"
+        />
       </header>
 
-      <div className="note-ledger-summary" aria-live="polite">
-        <label>
-          <span>အစလက်ကျန်</span>
-          <input
-            value={opening}
-            onChange={(e) => update(e.target.value, rows)}
-            inputMode="decimal"
-            placeholder="0"
-            aria-label="အစလက်ကျန်"
-          />
-        </label>
-        <div><span>ဝင်ငွေစုစုပေါင်း</span><strong className="in">+{formatNumber(summary.inflow)}</strong></div>
-        <div><span>ထွက်ငွေစုစုပေါင်း</span><strong className="out">−{formatNumber(summary.outflow)}</strong></div>
-        <div className="balance"><span>လက်ကျန်</span><strong>{formatNumber(summary.balance)}</strong></div>
+      <div className="note-sheet-summary" aria-live="polite">
+        <div className="main">
+          <span>လက်ကျန်</span>
+          <strong>{formatNumber(summary.balance)} <small>Ks</small></strong>
+        </div>
+        <div className="side">
+          <span className="in">ဝင် +{formatNumber(summary.inflow)}</span>
+          <span className="out">ထွက် −{formatNumber(summary.outflow)}</span>
+        </div>
       </div>
 
-      <div className="note-ledger-breakdown" aria-label="အမျိုးအစားအလိုက် စုစုပေါင်း">
-        {LEDGER_TYPES.map((type) => (
-          <span key={type.id} className={type.direction > 0 ? "in" : "out"}>
-            {type.labelMy} <b>{formatNumber(summary.totals[type.id])}</b>
-          </span>
-        ))}
-      </div>
+      {LEDGER_TYPES.some((t) => summary.totals[t.id] !== 0) && (
+        <div className="note-sheet-breakdown" aria-label="အမျိုးအစားအလိုက် စုစုပေါင်း">
+          {LEDGER_TYPES.filter((t) => summary.totals[t.id] !== 0).map((type) => (
+            <span key={type.id} className={type.direction > 0 ? "in" : "out"}>
+              {type.labelMy} <b>{formatNumber(summary.totals[type.id])}</b>
+            </span>
+          ))}
+        </div>
+      )}
 
-      <div className="note-ledger-rows">
+      <div className="note-sheet-table" role="table" aria-label="စာရင်းကြောင်းများ">
+        <div className="note-sheet-cols ledger-cols" aria-hidden="true">
+          <span>ရက်စွဲ</span><span>အမျိုးအစား</span><span>အကြောင်းအရာ</span><span className="num">ပမာဏ</span><span />
+        </div>
         {rows.length === 0 && (
-          <p className="note-ledger-empty">စာရင်း မရှိသေးပါ။ အောက်က ခလုတ်နှိပ်ပြီး ပထမတစ်ကြောင်း စဖြည့်ပါ။</p>
+          <p className="note-sheet-empty">စာရင်း မရှိသေးပါ။ အောက်က ＋ ကိုနှိပ်ပြီး ပထမတစ်ကြောင်း စဖြည့်ပါ။</p>
         )}
-        {rows.map((row) => (
-          <article key={row.rowId} className="note-ledger-row">
-            <div className="note-ledger-row-top">
-              <input
-                className="note-ledger-date"
-                value={row.date}
-                onChange={(e) => patchRow(row.rowId, { date: e.target.value })}
-                inputMode="numeric"
-                placeholder="YYYY-MM-DD"
-                aria-label="ရက်စွဲ"
-              />
-              <div className="note-ledger-types" aria-label="အမျိုးအစား">
-                {LEDGER_TYPES.map((type) => (
-                  <button
-                    key={type.id}
-                    type="button"
-                    aria-pressed={row.type === type.id}
-                    className={`${row.type === type.id ? "active" : ""} ${type.direction > 0 ? "in" : "out"}`}
-                    onClick={() => patchRow(row.rowId, { type: type.id as LedgerTypeId })}
-                  >
-                    {type.labelMy}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="note-ledger-delete"
-                aria-label="ဒီစာရင်းကြောင်း ဖျက်မယ်"
-                onClick={() => update(opening, rows.filter((r) => r.rowId !== row.rowId))}
-              >
-                ×
-              </button>
-            </div>
-            <div className="note-ledger-row-main">
+        {rows.map((row, index) => {
+          const typeInfo = LEDGER_TYPES.find((t) => t.id === row.type) || LEDGER_TYPES[4];
+          return (
+            <div key={row.rowId} className="note-sheet-row ledger-row" role="row">
               <input
                 ref={(el) => {
+                  if (el) descRefs.current.set(row.rowId, el);
+                  else descRefs.current.delete(row.rowId);
                   if (el && focusRowId === row.rowId) {
                     el.focus();
                     setFocusRowId(null);
                   }
                 }}
+                className="cell desc"
                 value={row.description}
                 onChange={(e) => patchRow(row.rowId, { description: e.target.value })}
-                placeholder="အကြောင်းအရာ — ဥပမာ ဆန်ရောင်း"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    amountRefs.current.get(row.rowId)?.focus();
+                    amountRefs.current.get(row.rowId)?.select();
+                  }
+                }}
+                placeholder="အကြောင်းအရာ"
                 aria-label="အကြောင်းအရာ"
               />
-              <label className="note-ledger-amount">
-                <span>Ks</span>
+              <label className="cell amount">
                 <input
+                  ref={(el) => {
+                    if (el) amountRefs.current.set(row.rowId, el);
+                    else amountRefs.current.delete(row.rowId);
+                  }}
                   value={row.amount}
                   onChange={(e) => patchRow(row.rowId, { amount: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const next = rows[index + 1];
+                      if (next) descRefs.current.get(next.rowId)?.focus();
+                      else addRow();
+                    }
+                  }}
                   inputMode="decimal"
                   placeholder="0"
                   aria-label="ပမာဏ"
                 />
+                <span>Ks</span>
               </label>
+              <button
+                type="button"
+                className="cell-delete"
+                aria-label="ဒီစာရင်းကြောင်း ဖျက်မယ်"
+                onClick={() => update(opening, rows.filter((r) => r.rowId !== row.rowId))}
+              >
+                ×
+              </button>
+              <div className="row-meta">
+                <input
+                  className="cell date"
+                  value={row.date}
+                  onChange={(e) => patchRow(row.rowId, { date: e.target.value })}
+                  onBlur={(e) => patchRow(row.rowId, { date: normalizeDateInput(e.target.value) || ledgerToday() })}
+                  inputMode="numeric"
+                  placeholder="YYYY-MM-DD"
+                  aria-label="ရက်စွဲ"
+                />
+                <div className="cell-type-wrap">
+                  <button
+                    type="button"
+                    className={`cell-type ${typeInfo.direction > 0 ? "in" : "out"}`}
+                    aria-haspopup="menu"
+                    aria-expanded={openTypeRowId === row.rowId}
+                    onClick={() => setOpenTypeRowId(openTypeRowId === row.rowId ? null : row.rowId)}
+                  >
+                    <i aria-hidden="true" />{typeInfo.labelMy}<span aria-hidden="true">▾</span>
+                  </button>
+                  {openTypeRowId === row.rowId && (
+                    <>
+                      <button type="button" className="cell-menu-backdrop" aria-label="ပိတ်မယ်" onClick={() => setOpenTypeRowId(null)} />
+                      <div className="cell-menu" role="menu" aria-label="အမျိုးအစား ရွေးပါ">
+                        {LEDGER_TYPES.map((type) => (
+                          <button
+                            key={type.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={row.type === type.id}
+                            className={row.type === type.id ? "active" : ""}
+                            onClick={() => {
+                              patchRow(row.rowId, { type: type.id as LedgerTypeId });
+                              setOpenTypeRowId(null);
+                            }}
+                          >
+                            <i className={type.direction > 0 ? "in" : "out"} aria-hidden="true" />
+                            {type.labelMy}
+                            {row.type === type.id && <b aria-hidden="true">✓</b>}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
-          </article>
-        ))}
+          );
+        })}
+        <button type="button" className="note-sheet-add" onClick={addRow}>＋ အသစ်ထည့်မယ်</button>
       </div>
 
-      <button type="button" className="note-ledger-add" onClick={addRow}>＋ စာရင်းထည့်မယ်</button>
+      <label className="note-sheet-opening">
+        <span>အစလက်ကျန်</span>
+        <input
+          value={opening}
+          onChange={(e) => update(e.target.value, rows)}
+          inputMode="decimal"
+          placeholder="0"
+          aria-label="အစလက်ကျန်"
+        />
+        <span>Ks</span>
+      </label>
+    </section>
+  );
+}
+
+type HrRow = HrEntry & { rowId: string };
+let hrRowSeq = 0;
+const withHrRowIds = (entries: HrEntry[]): HrRow[] =>
+  entries.map((entry) => ({ ...entry, rowId: `hr-${Date.now()}-${++hrRowSeq}` }));
+
+// HR attendance & salary table, same calm sheet language as the ledger:
+// clock in/out + break per row, worked hours and pay calculated live.
+function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
+  const initial = parseHr(text);
+  const [settings, setSettings] = useState({
+    standardHours: String(initial.settings.standardHours),
+    overtimeRate: String(initial.settings.overtimeRate),
+    workDays: String(initial.settings.workDays),
+  });
+  const [salaries, setSalaries] = useState<HrSalary[]>(initial.salaries);
+  const [rows, setRows] = useState<HrRow[]>(() => withHrRowIds(initial.entries));
+  const [copied, setCopied] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
+  const [focusSalaryName, setFocusSalaryName] = useState<string | null>(null);
+  const nameRefs = useRef(new Map<string, HTMLInputElement>());
+  const salaryNameRefs = useRef(new Map<string, HTMLInputElement>());
+  const lastEmitted = useRef(text);
+  const settingsObj: HrSettings = {
+    standardHours: parseLedgerAmount(settings.standardHours) || 8,
+    overtimeRate: parseLedgerAmount(settings.overtimeRate) || 1.5,
+    workDays: parseLedgerAmount(settings.workDays) || 26,
+  };
+  const summary = summarizeHr(settingsObj, salaries, rows);
+
+  useEffect(() => {
+    if (text === lastEmitted.current) return;
+    const parsed = parseHr(text);
+    lastEmitted.current = text;
+    setSettings({
+      standardHours: String(parsed.settings.standardHours),
+      overtimeRate: String(parsed.settings.overtimeRate),
+      workDays: String(parsed.settings.workDays),
+    });
+    setSalaries(parsed.salaries);
+    setRows(withHrRowIds(parsed.entries));
+  }, [text]);
+
+  function update(
+    nextSettings: typeof settings,
+    nextSalaries: HrSalary[],
+    nextRows: HrRow[]
+  ) {
+    setSettings(nextSettings);
+    setSalaries(nextSalaries);
+    setRows(nextRows);
+    const serialized = serializeHr(
+      {
+        standardHours: parseLedgerAmount(nextSettings.standardHours) || 8,
+        overtimeRate: parseLedgerAmount(nextSettings.overtimeRate) || 1.5,
+        workDays: parseLedgerAmount(nextSettings.workDays) || 26,
+      },
+      nextSalaries,
+      nextRows
+    );
+    lastEmitted.current = serialized;
+    onChange(serialized);
+  }
+
+  function patchRow(rowId: string, patch: Partial<HrEntry>) {
+    update(settings, salaries, rows.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row)));
+  }
+
+  function addRow() {
+    const row: HrRow = {
+      rowId: `hr-${Date.now()}-${++hrRowSeq}`,
+      date: rows[rows.length - 1]?.date || ledgerToday(),
+      name: "",
+      clockIn: "09:00",
+      clockOut: "17:00",
+      breakMinutes: "0",
+      note: "",
+    };
+    update(settings, salaries, [...rows, row]);
+    setFocusRowId(row.rowId);
+  }
+
+  function patchSalary(name: string, patch: Partial<HrSalary>) {
+    const exists = salaries.some((s) => s.name === name);
+    const next = exists
+      ? salaries.map((s) => (s.name === name ? { ...s, ...patch } : s))
+      : [...salaries, { name, mode: "daily" as HrSalaryMode, amount: "", ...patch }];
+    update(settings, next, rows);
+  }
+
+  function renameEmployee(oldName: string, rawNewName: string) {
+    const newName = rawNewName.trim().replace(/\|/g, " ");
+    if (!newName || newName === oldName) return;
+    update(
+      settings,
+      salaries.map((s) => (s.name === oldName ? { ...s, name: newName } : s)),
+      rows.map((r) => (r.name === oldName ? { ...r, name: newName } : r))
+    );
+  }
+
+  function addEmployee() {
+    const taken = new Set(summary.employees.map((e) => e.name));
+    let name = "ဝန်ထမ်းအသစ်";
+    let n = 2;
+    while (taken.has(name)) name = `ဝန်ထမ်းအသစ် ${n++}`;
+    update(settings, [...salaries, { name, mode: "daily", amount: "" }], rows);
+    setFocusSalaryName(name);
+  }
+
+  return (
+    <section className="note-sheet hr" aria-label="ဝန်ထမ်းစာရင်း">
+      <header className="note-sheet-head">
+        <div>
+          <strong>👥 ဝန်ထမ်းစာရင်း</strong>
+          <small>အလုပ်ဝင် • အလုပ်ထွက် • နားချိန် • လစာ</small>
+        </div>
+        <SheetHeadActions
+          copied={copied}
+          confirmRemove={confirmRemove}
+          setConfirmRemove={setConfirmRemove}
+          onCopy={() => void copySheetText(hrToTsv(settingsObj, salaries, rows), setCopied)}
+          onCsv={() => downloadSheetCsv(`a1-hr-${ledgerToday()}.csv`, hrToCsv(settingsObj, salaries, rows))}
+          onRemove={onRemove}
+          removeLabel="ဝန်ထမ်းစာရင်း ဖျက်မယ်"
+        />
+      </header>
+
+      <div className="note-sheet-summary" aria-live="polite">
+        <div className="main">
+          <span>ပေးရမယ့် လစာစုစုပေါင်း</span>
+          <strong>{formatNumber(Math.round(summary.totalPay))} <small>Ks</small></strong>
+        </div>
+        <div className="side">
+          <span>ဝန်ထမ်း {summary.employees.length} ယောက်</span>
+          <span>နာရီစုစုပေါင်း {formatHours(summary.totalHours)}{summary.totalOvertimeHours > 0 ? ` • OT ${formatHours(summary.totalOvertimeHours)}` : ""}</span>
+        </div>
+      </div>
+
+      <div className="note-sheet-table" role="table" aria-label="အလုပ်ချိန်မှတ်တမ်း">
+        <div className="note-sheet-cols hr-cols" aria-hidden="true">
+          <span>ရက်စွဲ</span><span>ဝန်ထမ်း</span><span>ဝင်</span><span>ထွက်</span><span>နား (မိနစ်)</span><span className="num">နာရီ</span><span />
+        </div>
+        {rows.length === 0 && (
+          <p className="note-sheet-empty">အလုပ်ချိန် မမှတ်ရသေးပါ။ အောက်က ＋ ကိုနှိပ်ပြီး စမှတ်ပါ။</p>
+        )}
+        {rows.map((row) => {
+          const hours = hrEntryHours(row, settingsObj.standardHours);
+          return (
+            <div key={row.rowId} className="note-sheet-row hr-row" role="row">
+              <input
+                ref={(el) => {
+                  if (el) nameRefs.current.set(row.rowId, el);
+                  else nameRefs.current.delete(row.rowId);
+                  if (el && focusRowId === row.rowId) {
+                    el.focus();
+                    setFocusRowId(null);
+                  }
+                }}
+                className="cell name"
+                value={row.name}
+                onChange={(e) => patchRow(row.rowId, { name: e.target.value })}
+                placeholder="ဝန်ထမ်းအမည်"
+                aria-label="ဝန်ထမ်းအမည်"
+              />
+              <div className="cell hours" aria-label="အလုပ်လုပ်ချိန်">
+                {hours.complete ? (
+                  <>
+                    <strong>{formatHours(hours.worked)} နာရီ</strong>
+                    {hours.overtime > 0 && <small>OT {formatHours(hours.overtime)}</small>}
+                  </>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="cell-delete"
+                aria-label="ဒီမှတ်တမ်း ဖျက်မယ်"
+                onClick={() => update(settings, salaries, rows.filter((r) => r.rowId !== row.rowId))}
+              >
+                ×
+              </button>
+              <div className="row-meta hr-meta">
+                <input
+                  className="cell date"
+                  value={row.date}
+                  onChange={(e) => patchRow(row.rowId, { date: e.target.value })}
+                  onBlur={(e) => patchRow(row.rowId, { date: normalizeDateInput(e.target.value) || ledgerToday() })}
+                  inputMode="numeric"
+                  placeholder="YYYY-MM-DD"
+                  aria-label="ရက်စွဲ"
+                />
+                <label className="cell time in">
+                  <span>ဝင်</span>
+                  <input
+                    value={row.clockIn}
+                    onChange={(e) => patchRow(row.rowId, { clockIn: e.target.value })}
+                    onBlur={(e) => patchRow(row.rowId, { clockIn: normalizeTimeInput(e.target.value) })}
+                    inputMode="numeric"
+                    placeholder="09:00"
+                    aria-label="အလုပ်ဝင်ချိန်"
+                  />
+                </label>
+                <span className="time-arrow" aria-hidden="true">→</span>
+                <label className="cell time out">
+                  <span>ထွက်</span>
+                  <input
+                    value={row.clockOut}
+                    onChange={(e) => patchRow(row.rowId, { clockOut: e.target.value })}
+                    onBlur={(e) => patchRow(row.rowId, { clockOut: normalizeTimeInput(e.target.value) })}
+                    inputMode="numeric"
+                    placeholder="17:00"
+                    aria-label="အလုပ်ထွက်ချိန်"
+                  />
+                </label>
+                <label className="cell break">
+                  <span>နား</span>
+                  <input
+                    value={row.breakMinutes}
+                    onChange={(e) => patchRow(row.rowId, { breakMinutes: e.target.value })}
+                    inputMode="numeric"
+                    placeholder="0"
+                    aria-label="နားချိန် မိနစ်"
+                  />
+                  <span>မိနစ်</span>
+                </label>
+                <input
+                  className="cell note"
+                  value={row.note}
+                  onChange={(e) => patchRow(row.rowId, { note: e.target.value })}
+                  placeholder="မှတ်ချက်"
+                  aria-label="မှတ်ချက်"
+                />
+              </div>
+            </div>
+          );
+        })}
+        <button type="button" className="note-sheet-add" onClick={addRow}>＋ အလုပ်ချိန်ထည့်မယ်</button>
+      </div>
+
+      <div className="note-hr-salary">
+        <div className="note-hr-salary-head">
+          <strong>လစာတွက်ချက်</strong>
+          <div>
+            <button type="button" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
+              ⚙ တွက်နည်း
+            </button>
+            <button type="button" onClick={addEmployee}>＋ ဝန်ထမ်း</button>
+          </div>
+        </div>
+        {showSettings && (
+          <div className="note-hr-settings">
+            <label>
+              <span>ပုံမှန်နာရီ / ရက်</span>
+              <input
+                value={settings.standardHours}
+                onChange={(e) => update({ ...settings, standardHours: e.target.value }, salaries, rows)}
+                inputMode="decimal"
+                aria-label="ပုံမှန်အလုပ်နာရီ"
+              />
+            </label>
+            <label>
+              <span>OT ဆ</span>
+              <input
+                value={settings.overtimeRate}
+                onChange={(e) => update({ ...settings, overtimeRate: e.target.value }, salaries, rows)}
+                inputMode="decimal"
+                aria-label="OT ဆ"
+              />
+            </label>
+            <label>
+              <span>လစာခွဲရက်</span>
+              <input
+                value={settings.workDays}
+                onChange={(e) => update({ ...settings, workDays: e.target.value }, salaries, rows)}
+                inputMode="numeric"
+                aria-label="လစာခွဲရက်"
+              />
+            </label>
+            <p>လစာကို လစာခွဲရက်နဲ့ စားပြီး ရက်အလိုက် တွက်ပါတယ်။ ပုံမှန်နာရီထက် ပိုလုပ်ရင် OT ဆနဲ့ တွက်ပေးပါတယ်။</p>
+          </div>
+        )}
+        {summary.employees.length === 0 && (
+          <p className="note-sheet-empty">ဝန်ထမ်း မရှိသေးပါ။ အလုပ်ချိန်မှတ်လိုက်ရင် ဒီမှာ လစာ auto တွက်ပေးပါမယ်။</p>
+        )}
+        {summary.employees.map((employee) => (
+          <div key={employee.name} className="note-hr-salary-row">
+            <input
+              ref={(el) => {
+                if (el) salaryNameRefs.current.set(employee.name, el);
+                else salaryNameRefs.current.delete(employee.name);
+                if (el && focusSalaryName === employee.name) {
+                  el.focus();
+                  el.select();
+                  setFocusSalaryName(null);
+                }
+              }}
+              className="cell salary-name"
+              defaultValue={employee.name}
+              onBlur={(e) => renameEmployee(employee.name, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              }}
+              aria-label="ဝန်ထမ်းအမည်"
+            />
+            <div className="salary-modes" role="group" aria-label="လစာပုံစံ">
+              {HR_SALARY_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  aria-pressed={employee.mode === mode.id}
+                  className={employee.mode === mode.id ? "active" : ""}
+                  onClick={() => patchSalary(employee.name, { mode: mode.id })}
+                >
+                  {mode.labelMy}
+                </button>
+              ))}
+            </div>
+            <label className="cell salary-rate">
+              <input
+                value={salaries.find((s) => s.name === employee.name)?.amount || ""}
+                onChange={(e) => patchSalary(employee.name, { amount: e.target.value })}
+                inputMode="decimal"
+                placeholder="0"
+                aria-label="လစာနှုန်း"
+              />
+              <span>Ks</span>
+            </label>
+            <div className="salary-result">
+              <span>{employee.days} ရက် • {formatHours(employee.workedHours)} နာရီ{employee.overtimeHours > 0 ? ` • OT ${formatHours(employee.overtimeHours)}` : ""}</span>
+              <strong>{formatNumber(Math.round(employee.pay))} Ks</strong>
+            </div>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
@@ -334,7 +782,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     const lineToBlock = new Map<number, string>();
     for (const b of blocks) {
       lineToBlock.set(line, b.id);
-      line += (b.type === "code" || b.type === "ledger") ? b.text.split("\n").length + 2 : 1;
+      line += (b.type === "code" || b.type === "ledger" || b.type === "hr") ? b.text.split("\n").length + 2 : 1;
     }
     for (const calc of evaluateNoteCalculations(md)) {
       const id = lineToBlock.get(calc.line);
@@ -359,6 +807,30 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     // "- [ ] " checklist, "# " heading, "> " quote. Convert only when the
     // cursor sits right after the prefix+space that was just typed.
     const meNow = next.find((b) => b.id === block.id);
+    // Slash insert, Notion-style but simpler: type /စာရင်း or /ဝန်ထမ်း
+    // (or /ledger, /hr) on its own line and the table appears in-sheet.
+    if (meNow && meNow.type === "p") {
+      const slash = meNow.text.trim().toLowerCase();
+      const slashType =
+        slash === "/ledger" || slash === "/accounting" || slash === "/စာရင်း" || slash === "/စာရင်းဇယား"
+          ? "ledger"
+          : slash === "/hr" || slash === "/ဝန်ထမ်း" || slash === "/လစာ"
+            ? "hr"
+            : null;
+      if (slashType) {
+        const table = newBlock(
+          slashType,
+          slashType === "ledger"
+            ? serializeLedger(0, [])
+            : serializeHr({ standardHours: 8, overtimeRate: 1.5, workDays: 26 }, [], [])
+        );
+        const fresh = newBlock("p");
+        const idx = next.findIndex((b) => b.id === block.id);
+        emit([...next.slice(0, idx), table, fresh, ...next.slice(idx + 1)]);
+        setFocusedId(table.id);
+        return;
+      }
+    }
     if (meNow && meNow.type === "p") {
       const shortcuts: { re: RegExp; type: NoteBlock["type"] }[] = [
         { re: /^- \[( |x|X)\] /, type: "check" },
@@ -400,7 +872,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     let line = 0;
     for (const b of next) {
       if (b.id === block.id) break;
-      line += (b.type === "code" || b.type === "ledger") ? b.text.split("\n").length + 2 : 1;
+      line += (b.type === "code" || b.type === "ledger" || b.type === "hr") ? b.text.split("\n").length + 2 : 1;
     }
     const calc = calcs.find((c) => c.line === line);
     if (calc?.answered && calc.stale) {
@@ -515,9 +987,9 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     if (index === 0) return;
     e.preventDefault();
     const prev = current[index - 1];
-    if (prev.type === "ledger") {
-      // Structured ledger rows are edited in their own fields; never merge
-      // following prose into the ledger storage text.
+    if (prev.type === "ledger" || prev.type === "hr") {
+      // Structured table rows are edited in their own fields; never merge
+      // following prose into the table storage text.
       e.preventDefault();
       return;
     }
@@ -556,7 +1028,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     if (!id) return;
     const current = syncBlockText(id);
     const me = current.find((b) => b.id === id);
-    if (!me || me.type === "ledger") return;
+    if (!me || me.type === "ledger" || me.type === "hr") return;
     const nextType = me.type === type ? "p" : type;
     emit(current.map((b) => (b.id === id ? { ...b, type: nextType, checked: nextType === "check" ? !!b.checked : undefined } : b)));
     focusBlock(id);
@@ -581,26 +1053,33 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
     focusBlock(fresh.id, false);
   }
 
-  function insertLedger() {
+  // One tap from inside the sheet: accounting / HR tables drop in at the
+  // cursor like any other block — no template hunt, no separate app feel.
+  function insertStructured(type: "ledger" | "hr") {
     const id = focusedId || blocksRef.current[blocksRef.current.length - 1]?.id;
     const current = id ? syncBlockText(id) : blocksRef.current;
     const index = id ? current.findIndex((b) => b.id === id) : current.length - 1;
-    const ledger = newBlock("ledger", serializeLedger(0, []));
+    const table = newBlock(
+      type,
+      type === "ledger"
+        ? serializeLedger(0, [])
+        : serializeHr({ standardHours: 8, overtimeRate: 1.5, workDays: 26 }, [], [])
+    );
     const fresh = newBlock("p");
     const focused = current[index];
     if (focused && focused.type === "p" && !focused.text.trim()) {
-      emit([...current.slice(0, index), ledger, fresh, ...current.slice(index + 1)]);
+      emit([...current.slice(0, index), table, fresh, ...current.slice(index + 1)]);
     } else {
-      emit([...current.slice(0, index + 1), ledger, fresh, ...current.slice(index + 1)]);
+      emit([...current.slice(0, index + 1), table, fresh, ...current.slice(index + 1)]);
     }
-    setFocusedId(ledger.id);
+    setFocusedId(table.id);
   }
 
   // Voice dictation appends into the focused (or last) block.
   useEffect(() => {
     registerInsertText((text: string) => {
       const current = blocksRef.current;
-      const target = current.find((b) => b.id === focusedId && b.type !== "ledger" && b.type !== "divider") || [...current].reverse().find((b) => b.type !== "divider" && b.type !== "ledger");
+      const target = current.find((b) => b.id === focusedId && b.type !== "ledger" && b.type !== "hr" && b.type !== "divider") || [...current].reverse().find((b) => b.type !== "divider" && b.type !== "ledger" && b.type !== "hr");
       if (!target) return;
       const el = refs.current.get(target.id);
       const merged = target.text ? `${target.text} ${text}` : text;
@@ -613,7 +1092,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
 
   useEffect(() => {
     if (!autoFocus) return;
-    const first = blocksRef.current.find((b) => b.type !== "divider" && b.type !== "ledger");
+    const first = blocksRef.current.find((b) => b.type !== "divider" && b.type !== "ledger" && b.type !== "hr");
     if (first) focusBlock(first.id, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -633,6 +1112,20 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
             return (
               <div key={block.id} className="note-block ledger" onFocus={() => setFocusedId(block.id)}>
                 <LedgerBlock
+                  text={block.text}
+                  onChange={(text) => {
+                    const current = blocksRef.current;
+                    emit(current.map((b) => (b.id === block.id ? { ...b, text } : b)));
+                  }}
+                  onRemove={() => emit(blocksRef.current.filter((b) => b.id !== block.id))}
+                />
+              </div>
+            );
+          }
+          if (block.type === "hr") {
+            return (
+              <div key={block.id} className="note-block hr" onFocus={() => setFocusedId(block.id)}>
+                <HrBlock
                   text={block.text}
                   onChange={(text) => {
                     const current = blocksRef.current;
@@ -742,7 +1235,8 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         <button className={focusedType === "check" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("check")} aria-label="Checklist">☑ Task</button>
         <button className={focusedType === "quote" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("quote")} aria-label="Quote">❝</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={insertDivider} aria-label="Divider">—</button>
-        <button className={focusedType === "ledger" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={insertLedger}>🧾 စာရင်း</button>
+        <button className={focusedType === "ledger" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => insertStructured("ledger")}>🧾 စာရင်း</button>
+        <button className={focusedType === "hr" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => insertStructured("hr")}>👥 HR</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onAttachClick}>📎 File</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onVoiceClick} className={listening ? "active" : ""}>{listening ? "● နားထောင်နေသည်" : "🎙 Voice"}</button>
       </div>
