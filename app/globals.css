@@ -1000,3 +1000,57 @@ html[data-theme="light"] .note-calc-chip{color:#15803d}
 .note-reminder-actions button.primary{border:0;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
 .note-reminder-actions button.primary:disabled{opacity:.4;cursor:not-allowed}
 .note-reminder-actions button.danger{color:#f87171;margin-right:auto}
+
+/* Category dropdown + accounting ledger (2026-12-16) */
+.note-category-filter{position:relative;z-index:20;display:flex;align-items:center;gap:8px;padding:12px 2px 2px}
+.note-category-filter>span{color:var(--muted);font-size:11.5px;font-weight:800;letter-spacing:.02em}
+.note-category-filter .note-select>button{min-width:min(250px,62vw);max-width:min(320px,70vw);justify-content:space-between;min-height:40px;padding:9px 13px}
+.note-category-filter .note-select-menu{min-width:min(300px,86vw)}
+.note-category-add{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--text);font-size:17px;font-weight:800;cursor:pointer}
+.note-category-add:active{transform:scale(.96)}
+.note-block.ledger{display:block;padding:8px 0}
+.note-ledger{border:1px solid rgba(20,184,166,.38);border-radius:20px;background:linear-gradient(145deg,rgba(20,184,166,.1),rgba(101,117,245,.07)),var(--surface);padding:14px;box-shadow:0 16px 38px rgba(0,0,0,.14)}
+.note-ledger-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.note-ledger-head strong{display:block;font-size:16px}
+.note-ledger-head small{display:block;margin-top:2px;color:var(--muted);font-size:10.5px;line-height:1.5}
+.note-ledger-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.note-ledger-actions button,.note-ledger-add{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;padding:8px 11px;font-size:11.5px;font-weight:800;cursor:pointer}
+.note-ledger-actions button:active,.note-ledger-add:active{transform:scale(.97)}
+.note-ledger-actions button.danger{color:#f87171}
+.note-ledger-actions button.icon{width:34px;height:34px;padding:0;font-size:16px}
+.note-ledger-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px}
+.note-ledger-summary>label,.note-ledger-summary>div{border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface) 86%,transparent);padding:10px 11px;min-width:0}
+.note-ledger-summary span{display:block;color:var(--muted);font-size:10.5px;font-weight:750;margin-bottom:4px}
+.note-ledger-summary strong{display:block;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.note-ledger-summary input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text);font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;padding:0}
+.note-ledger-summary .in,.note-ledger-breakdown .in b{color:#4ade80}
+.note-ledger-summary .out,.note-ledger-breakdown .out b{color:#f87171}
+html[data-theme="light"] .note-ledger-summary .in,html[data-theme="light"] .note-ledger-breakdown .in b{color:#15803d}
+html[data-theme="light"] .note-ledger-summary .out,html[data-theme="light"] .note-ledger-breakdown .out b{color:#dc2626}
+.note-ledger-summary .balance{border-color:rgba(20,184,166,.5);background:rgba(20,184,166,.12)}
+.note-ledger-breakdown{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.note-ledger-breakdown span{border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);padding:6px 9px;font-size:10.5px;font-weight:700}
+.note-ledger-breakdown b{font-variant-numeric:tabular-nums}
+.note-ledger-rows{display:grid;gap:9px;margin-top:12px}
+.note-ledger-empty{margin:0;border:1px dashed var(--line);border-radius:14px;padding:14px;color:var(--muted);font-size:12.5px;line-height:1.65;text-align:center}
+.note-ledger-row{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:11px}
+.note-ledger-row-top{display:flex;align-items:flex-start;gap:7px}
+.note-ledger-date{width:112px;flex:0 0 112px;height:36px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);color:var(--text);padding:0 8px;font-size:12px;font-weight:700;outline:0;font-variant-numeric:tabular-nums}
+.note-ledger-types{flex:1;min-width:0;display:flex;gap:5px;flex-wrap:wrap}
+.note-ledger-types button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 9px;font-size:11px;font-weight:800;cursor:pointer}
+.note-ledger-types button.active.in{border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.16);color:#4ade80}
+.note-ledger-types button.active.out{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.14);color:#f87171}
+html[data-theme="light"] .note-ledger-types button.active.in{color:#15803d}
+html[data-theme="light"] .note-ledger-types button.active.out{color:#dc2626}
+.note-ledger-delete{width:34px;height:34px;flex:0 0 34px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:17px;cursor:pointer}
+.note-ledger-row-main{display:flex;gap:8px;margin-top:9px}
+.note-ledger-row-main>input{flex:1;min-width:0;height:43px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--text);padding:0 11px;font-size:15px;outline:0}
+.note-ledger-amount{display:flex;align-items:center;gap:5px;width:min(150px,38%);flex:0 0 auto;height:43px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);padding:0 10px}
+.note-ledger-amount span{color:var(--muted);font-size:11px;font-weight:800}
+.note-ledger-amount input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text);font-size:16px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.note-ledger input:focus{border-color:var(--accent)}
+.note-ledger button:focus-visible,.note-category-filter button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note-ledger-add{width:100%;margin-top:11px;min-height:43px;border-style:dashed;background:rgba(20,184,166,.1)}
+@media(min-width:700px){.note-ledger-summary{grid-template-columns:repeat(4,minmax(0,1fr))}.note-ledger-row-main>input{font-size:14px}}
+@media(max-width:430px){.note-ledger{padding:12px}.note-ledger-head{flex-direction:column}.note-ledger-actions{justify-content:flex-start}.note-ledger-date{width:104px;flex-basis:104px}.note-ledger-amount{width:132px}.note-ledger-row-top{flex-wrap:wrap}.note-ledger-types{order:3;flex-basis:100%}.note-ledger-delete{margin-left:auto}}
+@media(prefers-reduced-motion:reduce){.note-category-add,.note-ledger-actions button,.note-ledger-add{transition:none}}
