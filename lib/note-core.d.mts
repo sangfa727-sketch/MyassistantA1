@@ -71,10 +71,12 @@ export type HrEntry = {
   clockOut: string;
   breakMinutes: string;
   note: string;
+  status: "present" | "absent";
 };
 export type HrEmployeeSummary = {
   name: string;
   days: number;
+  absentDays: number;
   workedHours: number;
   regularHours: number;
   overtimeHours: number;
@@ -87,16 +89,17 @@ export type HrSummary = {
   employees: HrEmployeeSummary[];
   totalHours: number;
   totalOvertimeHours: number;
+  totalAbsentDays: number;
   totalPay: number;
   settings: HrSettings;
 };
-export const HR_SALARY_MODES: { id: HrSalaryMode; labelMy: string }[];
+export const HR_SALARY_MODES: { id: HrSalaryMode; labelMy: string; unitMy: string }[];
 export function parseHr(text: string): { settings: HrSettings; salaries: HrSalary[]; entries: HrEntry[] };
 export function serializeHr(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): string;
 export function hrEntryHours(
   entry: HrEntry,
   standardHours?: number
-): { worked: number; regular: number; overtime: number; complete: boolean };
+): { worked: number; regular: number; overtime: number; complete: boolean; absent?: boolean };
 export function summarizeHr(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): HrSummary;
 export function formatHours(value: number): string;
 export function hrToTsv(settings: Partial<HrSettings>, salaries: HrSalary[], entries: HrEntry[]): string;

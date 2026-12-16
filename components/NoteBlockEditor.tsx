@@ -177,10 +177,10 @@ function SheetHeadActions({
   );
 }
 
-// Notion-simple accounting table inside the note sheet: one calm row per
-// entry, tap a cell to edit, "+ အသစ်ထည့်မယ်" at the bottom. The add
-// card of milestone 1 (date + five chips + fields stacked per entry) is
-// gone; type is one compact pill with a small menu.
+// Plain table inside the note sheet — no card chrome at all: a quiet
+// title line, hairline rows you tap to edit, "+ ကြောင်းထည့်" at the
+// bottom, and the balance as one line under the table. It should feel
+// like part of the note, not a separate app card.
 function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
   const initial = parseLedger(text);
   const [opening, setOpening] = useState(String(initial.openingBalance || ""));
@@ -229,10 +229,7 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
   return (
     <section className="note-sheet ledger" aria-label="စာရင်းဇယား">
       <header className="note-sheet-head">
-        <div>
-          <strong>🧾 စာရင်းဇယား</strong>
-          <small>ဝင်ငွေ • ထွက်ငွေ • အဝယ် • အရောင်း • အသုံးစရိတ်</small>
-        </div>
+        <strong>🧾 စာရင်းဇယား</strong>
         <SheetHeadActions
           copied={copied}
           confirmRemove={confirmRemove}
@@ -243,27 +240,6 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
           removeLabel="စာရင်းဇယား ဖျက်မယ်"
         />
       </header>
-
-      <div className="note-sheet-summary" aria-live="polite">
-        <div className="main">
-          <span>လက်ကျန်</span>
-          <strong>{formatNumber(summary.balance)} <small>Ks</small></strong>
-        </div>
-        <div className="side">
-          <span className="in">ဝင် +{formatNumber(summary.inflow)}</span>
-          <span className="out">ထွက် −{formatNumber(summary.outflow)}</span>
-        </div>
-      </div>
-
-      {LEDGER_TYPES.some((t) => summary.totals[t.id] !== 0) && (
-        <div className="note-sheet-breakdown" aria-label="အမျိုးအစားအလိုက် စုစုပေါင်း">
-          {LEDGER_TYPES.filter((t) => summary.totals[t.id] !== 0).map((type) => (
-            <span key={type.id} className={type.direction > 0 ? "in" : "out"}>
-              {type.labelMy} <b>{formatNumber(summary.totals[type.id])}</b>
-            </span>
-          ))}
-        </div>
-      )}
 
       <div className="note-sheet-table" role="table" aria-label="စာရင်းကြောင်းများ">
         <div className="note-sheet-cols ledger-cols" aria-hidden="true">
@@ -377,8 +353,19 @@ function LedgerBlock({ text, onChange, onRemove }: { text: string; onChange: (te
             </div>
           );
         })}
-        <button type="button" className="note-sheet-add" onClick={addRow}>＋ အသစ်ထည့်မယ်</button>
+        <button type="button" className="note-sheet-add" onClick={addRow}>＋ ကြောင်းထည့်</button>
       </div>
+
+      <p className="note-sheet-total" aria-live="polite">
+        <span>လက်ကျန် <strong>{formatNumber(summary.balance)} Ks</strong></span>
+        <span className="in">ဝင် +{formatNumber(summary.inflow)}</span>
+        <span className="out">ထွက် −{formatNumber(summary.outflow)}</span>
+        {LEDGER_TYPES.filter((t) => summary.totals[t.id] !== 0).map((type) => (
+          <span key={type.id} className="part">
+            {type.labelMy} {formatNumber(summary.totals[type.id])}
+          </span>
+        ))}
+      </p>
 
       <label className="note-sheet-opening">
         <span>အစလက်ကျန်</span>
@@ -400,8 +387,9 @@ let hrRowSeq = 0;
 const withHrRowIds = (entries: HrEntry[]): HrRow[] =>
   entries.map((entry) => ({ ...entry, rowId: `hr-${Date.now()}-${++hrRowSeq}` }));
 
-// HR attendance & salary table, same calm sheet language as the ledger:
-// clock in/out + break per row, worked hours and pay calculated live.
+// HR attendance & salary as plain tables in the sheet, same language
+// as the ledger: clock in/out + break per row (or mark ပျက်ကွက်),
+// worked hours live, then one salary line per employee below.
 function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: string) => void; onRemove: () => void }) {
   const initial = parseHr(text);
   const [settings, setSettings] = useState({
@@ -464,15 +452,16 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
     update(settings, salaries, rows.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row)));
   }
 
-  function addRow() {
+  function addRow(absent = false) {
     const row: HrRow = {
       rowId: `hr-${Date.now()}-${++hrRowSeq}`,
       date: rows[rows.length - 1]?.date || ledgerToday(),
-      name: "",
+      name: rows[rows.length - 1]?.name || "",
       clockIn: "09:00",
       clockOut: "17:00",
       breakMinutes: "0",
       note: "",
+      status: absent ? "absent" : "present",
     };
     update(settings, salaries, [...rows, row]);
     setFocusRowId(row.rowId);
@@ -508,10 +497,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
   return (
     <section className="note-sheet hr" aria-label="ဝန်ထမ်းစာရင်း">
       <header className="note-sheet-head">
-        <div>
-          <strong>👥 ဝန်ထမ်းစာရင်း</strong>
-          <small>အလုပ်ဝင် • အလုပ်ထွက် • နားချိန် • လစာ</small>
-        </div>
+        <strong>👥 ဝန်ထမ်းစာရင်း</strong>
         <SheetHeadActions
           copied={copied}
           confirmRemove={confirmRemove}
@@ -523,17 +509,6 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
         />
       </header>
 
-      <div className="note-sheet-summary" aria-live="polite">
-        <div className="main">
-          <span>ပေးရမယ့် လစာစုစုပေါင်း</span>
-          <strong>{formatNumber(Math.round(summary.totalPay))} <small>Ks</small></strong>
-        </div>
-        <div className="side">
-          <span>ဝန်ထမ်း {summary.employees.length} ယောက်</span>
-          <span>နာရီစုစုပေါင်း {formatHours(summary.totalHours)}{summary.totalOvertimeHours > 0 ? ` • OT ${formatHours(summary.totalOvertimeHours)}` : ""}</span>
-        </div>
-      </div>
-
       <div className="note-sheet-table" role="table" aria-label="အလုပ်ချိန်မှတ်တမ်း">
         <div className="note-sheet-cols hr-cols" aria-hidden="true">
           <span>ရက်စွဲ</span><span>ဝန်ထမ်း</span><span>ဝင်</span><span>ထွက်</span><span>နား (မိနစ်)</span><span className="num">နာရီ</span><span />
@@ -542,9 +517,10 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
           <p className="note-sheet-empty">အလုပ်ချိန် မမှတ်ရသေးပါ။ အောက်က ＋ ကိုနှိပ်ပြီး စမှတ်ပါ။</p>
         )}
         {rows.map((row) => {
+          const absent = row.status === "absent";
           const hours = hrEntryHours(row, settingsObj.standardHours);
           return (
-            <div key={row.rowId} className="note-sheet-row hr-row" role="row">
+            <div key={row.rowId} className={`note-sheet-row hr-row${absent ? " absent" : ""}`} role="row">
               <input
                 ref={(el) => {
                   if (el) nameRefs.current.set(row.rowId, el);
@@ -561,7 +537,9 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 aria-label="ဝန်ထမ်းအမည်"
               />
               <div className="cell hours" aria-label="အလုပ်လုပ်ချိန်">
-                {hours.complete ? (
+                {absent ? (
+                  <span className="absent-label">ပျက်ကွက်</span>
+                ) : hours.complete ? (
                   <>
                     <strong>{formatHours(hours.worked)} နာရီ</strong>
                     {hours.overtime > 0 && <small>OT {formatHours(hours.overtime)}</small>}
@@ -588,9 +566,28 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                   placeholder="YYYY-MM-DD"
                   aria-label="ရက်စွဲ"
                 />
+                <div className="hr-status" role="group" aria-label="အလုပ်ဝင် သို့မဟုတ် ပျက်ကွက်">
+                  <button
+                    type="button"
+                    aria-pressed={!absent}
+                    className={!absent ? "active" : ""}
+                    onClick={() => patchRow(row.rowId, { status: "present" })}
+                  >
+                    အလုပ်ဝင်
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={absent}
+                    className={absent ? "active absent" : ""}
+                    onClick={() => patchRow(row.rowId, { status: "absent" })}
+                  >
+                    ပျက်ကွက်
+                  </button>
+                </div>
                 <label className="cell time in">
                   <span>ဝင်</span>
                   <input
+                    disabled={absent}
                     value={row.clockIn}
                     onChange={(e) => patchRow(row.rowId, { clockIn: e.target.value })}
                     onBlur={(e) => patchRow(row.rowId, { clockIn: normalizeTimeInput(e.target.value) })}
@@ -603,6 +600,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 <label className="cell time out">
                   <span>ထွက်</span>
                   <input
+                    disabled={absent}
                     value={row.clockOut}
                     onChange={(e) => patchRow(row.rowId, { clockOut: e.target.value })}
                     onBlur={(e) => patchRow(row.rowId, { clockOut: normalizeTimeInput(e.target.value) })}
@@ -614,6 +612,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 <label className="cell break">
                   <span>နား</span>
                   <input
+                    disabled={absent}
                     value={row.breakMinutes}
                     onChange={(e) => patchRow(row.rowId, { breakMinutes: e.target.value })}
                     inputMode="numeric"
@@ -626,14 +625,17 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                   className="cell note"
                   value={row.note}
                   onChange={(e) => patchRow(row.rowId, { note: e.target.value })}
-                  placeholder="မှတ်ချက်"
+                  placeholder={absent ? "ပျက်ကွက်ရသည့် အကြောင်း" : "မှတ်ချက်"}
                   aria-label="မှတ်ချက်"
                 />
               </div>
             </div>
           );
         })}
-        <button type="button" className="note-sheet-add" onClick={addRow}>＋ အလုပ်ချိန်ထည့်မယ်</button>
+        <div className="note-sheet-adds">
+          <button type="button" className="note-sheet-add" onClick={() => addRow(false)}>＋ အလုပ်ချိန်ထည့်</button>
+          <button type="button" className="note-sheet-add" onClick={() => addRow(true)}>＋ ပျက်ကွက်မှတ်</button>
+        </div>
       </div>
 
       <div className="note-hr-salary">
@@ -646,6 +648,10 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
             <button type="button" onClick={addEmployee}>＋ ဝန်ထမ်း</button>
           </div>
         </div>
+        <p className="note-hr-salary-hint">
+          တစ်ဦးချင်း ပေးပုံ ရွေးပါ — <b>လစာ</b> တစ်လစာ၊ <b>နေ့စာ</b> တစ်ရက် လုပ်အားခ၊ <b>နာရီကြေး</b> တစ်နာရီခ။
+          နှုန်း ထည့်လိုက်ရင် အလုပ်ဝင်/ပျက်ကွက် မှတ်တမ်းအပေါ် ပေးရမယ့်ငွေ auto တွက်ပေးမယ်။
+        </p>
         {showSettings && (
           <div className="note-hr-settings">
             <label>
@@ -675,13 +681,19 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 aria-label="လစာခွဲရက်"
               />
             </label>
-            <p>လစာကို လစာခွဲရက်နဲ့ စားပြီး ရက်အလိုက် တွက်ပါတယ်။ ပုံမှန်နာရီထက် ပိုလုပ်ရင် OT ဆနဲ့ တွက်ပေးပါတယ်။</p>
+            <p>
+              လစာ (တစ်လ): တစ်လစာ အပြည့်ကနေ ပျက်ကွက်ရက်ကို လစာခွဲရက်နဲ့ စားပြီး နှုတ်တွက်ပါတယ်။
+              နေ့စာ (တစ်ရက်): အလုပ်ဝင်ရက် × တစ်ရက် လုပ်အားခ။ နာရီကြေး: အလုပ်လုပ်နာရီ × နှုန်း။
+              ပုံမှန်နာရီထက် ပိုလုပ်ရင် သုံးမျိုးလုံးမှာ OT ဆနဲ့ ထပ်ပေါင်းပေးပါတယ်။
+            </p>
           </div>
         )}
         {summary.employees.length === 0 && (
           <p className="note-sheet-empty">ဝန်ထမ်း မရှိသေးပါ။ အလုပ်ချိန်မှတ်လိုက်ရင် ဒီမှာ လစာ auto တွက်ပေးပါမယ်။</p>
         )}
-        {summary.employees.map((employee) => (
+        {summary.employees.map((employee) => {
+          const modeInfo = HR_SALARY_MODES.find((m) => m.id === employee.mode) || HR_SALARY_MODES[1];
+          return (
           <div key={employee.name} className="note-hr-salary-row">
             <input
               ref={(el) => {
@@ -710,7 +722,7 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                   className={employee.mode === mode.id ? "active" : ""}
                   onClick={() => patchSalary(employee.name, { mode: mode.id })}
                 >
-                  {mode.labelMy}
+                  {mode.labelMy} · {mode.unitMy}
                 </button>
               ))}
             </div>
@@ -719,17 +731,26 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
                 value={salaries.find((s) => s.name === employee.name)?.amount || ""}
                 onChange={(e) => patchSalary(employee.name, { amount: e.target.value })}
                 inputMode="decimal"
-                placeholder="0"
-                aria-label="လစာနှုန်း"
+                placeholder="နှုန်း"
+                aria-label={`${modeInfo.labelMy} နှုန်း ${modeInfo.unitMy}`}
               />
-              <span>Ks</span>
+              <span>Ks / {modeInfo.unitMy.replace("တစ်", "")}</span>
             </label>
             <div className="salary-result">
-              <span>{employee.days} ရက် • {formatHours(employee.workedHours)} နာရီ{employee.overtimeHours > 0 ? ` • OT ${formatHours(employee.overtimeHours)}` : ""}</span>
+              <span>ဝင် {employee.days} ရက် • ပျက် {employee.absentDays} ရက် • {formatHours(employee.workedHours)} နာရီ{employee.overtimeHours > 0 ? ` • OT ${formatHours(employee.overtimeHours)}` : ""}</span>
               <strong>{formatNumber(Math.round(employee.pay))} Ks</strong>
             </div>
           </div>
-        ))}
+          );
+        })}
+        {summary.employees.length > 0 && (
+          <p className="note-sheet-total" aria-live="polite">
+            <span>ပေးရမယ့် လစာစုစုပေါင်း <strong>{formatNumber(Math.round(summary.totalPay))} Ks</strong></span>
+            <span className="part">ဝန်ထမ်း {summary.employees.length} ယောက်</span>
+            <span className="part">နာရီ {formatHours(summary.totalHours)}{summary.totalOvertimeHours > 0 ? ` • OT ${formatHours(summary.totalOvertimeHours)}` : ""}</span>
+            <span className="part">ပျက်ကွက် {summary.totalAbsentDays} ရက်</span>
+          </p>
+        )}
       </div>
     </section>
   );

@@ -206,7 +206,7 @@ test("HR hours: break deducted, overtime split, overnight shift", () => {
   assert.equal(incomplete.complete, false);
 });
 
-test("HR salary: daily prorated + OT, monthly divided by workdays, hourly", () => {
+test("HR salary: daily = present days x rate + OT, monthly = full month - absent, hourly = hours x rate", () => {
   const text = [
     "@standard|8",
     "@otrate|1.5",
@@ -214,32 +214,64 @@ test("HR salary: daily prorated + OT, monthly divided by workdays, hourly", () =
     "@salary|အောင်အောင်|daily|20000",
     "@salary|မေမေ|monthly|520000",
     "@salary|ကိုကို|hourly|3000",
-    "2026-12-15|အောင်အောင်|09:00|19:00|60|", // 9h = 8 + 1 OT -> 20000 + 2500*1.5
-    "2026-12-16|အောင်အောင်|09:00|13:00|0|", // 4h half day -> 10000
-    "2026-12-16|မေမေ|09:00|17:00|0|", // 8h -> 520000/26 = 20000
+    "2026-12-15|အောင်အောင်|09:00|19:00|60|", // 9h = 8 + 1 OT
+    "2026-12-16|အောင်အောင်|09:00|13:00|0|", // short day still counts as a day
+    "2026-12-17|အောင်အောင်||||နေမကောင်း|absent",
+    "2026-12-16|မေမေ|09:00|17:00|0|",
+    "2026-12-17|မေမေ|||||absent",
+    "2026-12-18|မေမေ|||||absent", // 2 absent -> 520000 - 2*(520000/26)
     "2026-12-16|ကိုကို|09:00|18:00|60|", // 8h -> 24000
   ].join("\n");
   const parsed = parseHr(text);
-  assert.equal(parsed.entries.length, 4);
+  assert.equal(parsed.entries.length, 7);
   assert.equal(parsed.salaries.length, 3);
+  assert.equal(parsed.entries[2].status, "absent");
+  assert.equal(parsed.entries[2].note, "နေမကောင်း");
+  assert.equal(parsed.entries[0].status, "present");
   const summary = summarizeHr(parsed.settings, parsed.salaries, parsed.entries);
   const byName = Object.fromEntries(summary.employees.map((e) => [e.name, e]));
   assert.equal(byName["အောင်အောင်"].days, 2);
+  assert.equal(byName["အောင်အောင်"].absentDays, 1);
   assert.equal(byName["အောင်အောင်"].workedHours, 13);
   assert.equal(byName["အောင်အောင်"].overtimeHours, 1);
-  assert.equal(byName["အောင်အောင်"].pay, 23750 + 10000);
-  assert.equal(byName["မေမေ"].pay, 20000);
+  // daily: 2 days x 20000 + 1 OT hour x (20000/8) x 1.5
+  assert.equal(byName["အောင်အောင်"].pay, 40000 + 3750);
+  assert.equal(byName["မေမေ"].days, 1);
+  assert.equal(byName["မေမေ"].absentDays, 2);
+  assert.equal(byName["မေမေ"].pay, 520000 - 40000);
   assert.equal(byName["ကိုကို"].pay, 24000);
-  assert.equal(summary.totalPay, 33750 + 20000 + 24000);
-  // round-trip keeps every line readable
+  assert.equal(summary.totalAbsentDays, 3);
+  assert.equal(summary.totalPay, 43750 + 480000 + 24000);
+  // round-trip keeps every line readable, absent marker included
   assert.equal(serializeHr(parsed.settings, parsed.salaries, parsed.entries), text);
 });
 
+test("HR absent: old notes without status open as present, absent word is forgiving", () => {
+  const old = parseHr("@salary|အောင်|monthly|600000\n2026-12-16|အောင်|09:00|17:00|0|");
+  assert.equal(old.entries[0].status, "present");
+  assert.equal(serializeHr(old.settings, old.salaries, old.entries).includes("absent"), false);
+  const word = parseHr("2026-12-16|အောင်|absent|||ခွင့်");
+  assert.equal(word.entries[0].status, "absent");
+  assert.equal(word.entries[0].clockIn, "");
+  const myWord = parseHr("2026-12-16|အောင်|ပျက်ကွက်|||");
+  assert.equal(myWord.entries[0].status, "absent");
+  // monthly employee with no records yet is not paid a phantom month
+  const none = summarizeHr(old.settings, old.salaries, []);
+  assert.equal(none.employees[0].pay, 0);
+  // a date marked both present and absent counts as present
+  const both = parseHr("@salary|အောင်|daily|20000\n2026-12-16|အောင်|09:00|17:00|0|\n2026-12-16|အောင်|||||absent");
+  const bothSummary = summarizeHr(both.settings, both.salaries, both.entries);
+  assert.equal(bothSummary.employees[0].days, 1);
+  assert.equal(bothSummary.employees[0].absentDays, 0);
+  assert.equal(bothSummary.employees[0].pay, 20000);
+});
+
 test("HR copy text has attendance rows and salary summary", () => {
-  const parsed = parseHr("@salary|အောင်အောင်|daily|20000\n2026-12-16|အောင်အောင်|09:00|17:30|30|ပုံမှန်");
+  const parsed = parseHr("@salary|အောင်အောင်|daily|20000\n2026-12-16|အောင်အောင်|09:00|17:30|30|ပုံမှန်\n2026-12-17|အောင်အောင်||||နေမကောင်း|absent");
   const tsv = hrToTsv(parsed.settings, parsed.salaries, parsed.entries);
-  assert.match(tsv, /2026-12-16\tအောင်အောင်\t09:00\t17:30\t30\t8\t0\tပုံမှန်/);
-  assert.match(tsv, /အောင်အောင်\tနေ့စာ\t20000\t1\t8\t0\t20000/);
+  assert.match(tsv, /2026-12-16\tအောင်အောင်\tအလုပ်ဝင်\t09:00\t17:30\t30\t8\t0\tပုံမှန်/);
+  assert.match(tsv, /2026-12-17\tအောင်အောင်\tပျက်ကွက်\t\t\t\t0\t0\tနေမကောင်း/);
+  assert.match(tsv, /အောင်အောင်\tနေ့စာ \(တစ်ရက်\)\t20000\t1\t1\t8\t0\t20000/);
   assert.match(hrToCsv(parsed.settings, parsed.salaries, parsed.entries), /"2026-12-16","အောင်အောင်"/);
   const extracted = extractHrBlock("ရေးပေးထားပါတယ်\n```hr\n@salary|မေမေ|monthly|600000\n2026-12-16|မေမေ|9|17|0|\n```");
   assert.match(extracted, /2026-12-16\|မေမေ\|09:00\|17:00\|0\|/);
