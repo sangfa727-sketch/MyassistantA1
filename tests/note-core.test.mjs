@@ -8,6 +8,8 @@ import {
   searchNotes,
   relatedNotes,
   formatNumber,
+  reminderAtOffset,
+  reminderPresets,
 } from "../lib/note-core.mjs";
 
 test("12-5= calculates inline", () => {
@@ -84,4 +86,32 @@ test("blocks parse and serialize round-trip without visible symbols in model", a
   // renumbering after inserting a numbered item
   blocks.splice(4, 0, { id: "x", type: "number", text: "အသစ်" });
   assert.match(serializeNoteBlocks(blocks), /1\. ပထမ\n2\. အသစ်\n3\. ဒုတိယ/);
+});
+
+test("reminder presets are in the future and labelled in Burmese", () => {
+  const morning = new Date(2026, 11, 16, 9, 30).getTime();
+  const presets = reminderPresets(morning);
+  assert.equal(presets.length, 5);
+  for (const p of presets) assert.ok(p.at > morning, p.id);
+  assert.equal(presets[0].at, morning + 60 * 60 * 1000);
+  const tonight = new Date(presets[1].at);
+  assert.equal(tonight.getHours(), 20);
+  assert.equal(tonight.getDate(), 16);
+  const tomorrow = new Date(presets[2].at);
+  assert.equal(tomorrow.getDate(), 17);
+  assert.equal(tomorrow.getHours(), 9);
+  // Late at night, "tonight 8pm" rolls to tomorrow evening.
+  const late = new Date(2026, 11, 16, 22, 15).getTime();
+  const rolled = new Date(reminderPresets(late)[1].at);
+  assert.equal(rolled.getDate(), 17);
+  assert.equal(rolled.getHours(), 20);
+});
+
+test("reminderAtOffset clamps day/hour/minute", () => {
+  const now = new Date(2026, 11, 16, 9, 30).getTime();
+  const at = new Date(reminderAtOffset(now, 2, 25, 90));
+  assert.equal(at.getDate(), 18);
+  assert.equal(at.getHours(), 23);
+  assert.equal(at.getMinutes(), 59);
+  assert.equal(new Date(reminderAtOffset(now, -3, 9, 0)).getDate(), 16);
 });

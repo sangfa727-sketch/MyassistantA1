@@ -46,3 +46,6 @@ export type NoteBlock = {
 };
 export function parseNoteBlocks(content: string): NoteBlock[];
 export function serializeNoteBlocks(blocks: NoteBlock[]): string;
+export type ReminderPreset = { id: string; label: string; at: number };
+export function reminderAtOffset(now: number, dayOffset: number, hour: number, minute: number): number;
+export function reminderPresets(now?: number): ReminderPreset[];

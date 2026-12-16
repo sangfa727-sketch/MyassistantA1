@@ -68,8 +68,8 @@
 @media(prefers-reduced-motion:reduce){.glass-widget,.glass-orb{animation:none!important;transition:none}}
 
 /* Premium A1 application shell */
-:root{color-scheme:dark;--bg:#070b16;--surface:#0f1627;--surface-2:#141d31;--text:#eef2ff;--muted:#8f9bb5;--line:rgba(255,255,255,.09);--accent:#6575f5;--accent-2:#7c3aed}
-html[data-theme="light"]{color-scheme:light;--bg:#f6f7fb;--surface:#fff;--surface-2:#f0f2f8;--text:#111827;--muted:#68738a;--line:rgba(15,23,42,.09);--accent:#4f5fe8;--accent-2:#6d28d9}
+:root{color-scheme:dark;--bg:#070b16;--surface:#0f1627;--panel:#16203a;--surface-2:#141d31;--text:#eef2ff;--muted:#8f9bb5;--line:rgba(255,255,255,.09);--accent:#6575f5;--accent-2:#7c3aed}
+html[data-theme="light"]{color-scheme:light;--bg:#f6f7fb;--surface:#fff;--panel:#ffffff;--surface-2:#f0f2f8;--text:#111827;--muted:#68738a;--line:rgba(15,23,42,.09);--accent:#4f5fe8;--accent-2:#6d28d9}
 body{background:var(--bg);color:var(--text);transition:background .25s ease,color .25s ease}
 .app-shell{background:radial-gradient(circle at 50% -12%,rgba(83,99,220,.24),transparent 38%),var(--bg);color:var(--text)}
 .topbar{background:color-mix(in srgb,var(--bg) 84%,transparent);border-color:var(--line)}
@@ -731,7 +731,6 @@ html[data-ui-mode="glass"] .task-toggle{
 .note-search{flex:1;display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .note-search input{flex:1;min-width:0;height:44px;border:0;outline:0;background:transparent;color:var(--text);font-size:13px}
 .note-search button{border:0;background:transparent;color:var(--muted);font-size:16px;cursor:pointer}
-.note-search-row select,.note-editor-meta select,.note-bulk-bar select{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);padding:0 9px;font-size:12px}
 .note-view-chips,.note-category-row,.note-tag-row,.note-template-row{display:flex;gap:7px;overflow-x:auto;padding:12px 2px 4px;scrollbar-width:none}
 .note-view-chips::-webkit-scrollbar,.note-category-row::-webkit-scrollbar,.note-tag-row::-webkit-scrollbar,.note-template-row::-webkit-scrollbar{display:none}
 .note-view-chips button,.note-category-row button,.note-tag-row button{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:8px 12px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
@@ -777,9 +776,7 @@ button.note-stat{cursor:pointer}
 .note-card-main small{font-size:10px;color:var(--muted);opacity:.85;line-height:1.6}
 .note-card-actions{display:flex;flex-direction:column;gap:2px}
 .note-card-actions button{border:0;background:transparent;color:var(--muted);font-size:14px;cursor:pointer;padding:4px 6px;border-radius:8px}
-.note-card-actions button.danger,.note-category-manage button.danger,.note-editor-actions button.danger{color:#f87171}
-.note-category-manage{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding:12px;border:1px dashed var(--line);border-radius:14px;font-size:12px}
-.note-category-manage button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:9px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer}
+.note-card-actions button.danger,.note-editor-actions button.danger{color:#f87171}
 .note-task-list{display:flex;flex-direction:column;gap:9px;margin-top:16px}
 .note-task-row{display:flex;align-items:center;gap:11px;padding:13px 14px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}
 .note-task-row>button:first-child{width:31px;height:31px;flex:0 0 31px;border:0;border-radius:10px;background:var(--surface-2);color:var(--muted);font-size:17px;cursor:pointer}
@@ -809,7 +806,6 @@ button.note-stat{cursor:pointer}
 .note-editor-head>div{display:flex;gap:6px}
 .note-editor-head>div button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:11px;padding:8px 10px;font-size:11.5px;font-weight:700;cursor:pointer}
 .note-editor-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 10px}
-.note-editor-meta select{height:37px}
 .note-editor-meta input{flex:1;min-width:150px;height:37px;padding:0 11px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:12px;outline:0}
 .note-color-row{display:flex;gap:5px}
 .note-color-row button{width:21px;height:21px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
@@ -849,7 +845,8 @@ button.note-stat{cursor:pointer}
 .note-editor-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
 .note-editor-actions button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:11px;padding:9px 12px;font-size:11.5px;font-weight:750;cursor:pointer}
 .note-versions{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-size:12px}
-.note-versions summary{cursor:pointer;font-weight:750}
+.note-versions-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;background:transparent;color:var(--text);font:inherit;font-weight:750;cursor:pointer;padding:2px 0}
+.note-versions-toggle i{font-style:normal;color:var(--muted)}
 .note-versions>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);color:var(--muted)}
 .note-versions button{border:1px solid var(--line);background:var(--surface-2);color:var(--text);border-radius:9px;padding:6px 9px;font-size:11px;cursor:pointer}
 .note-preview{flex:1;min-height:44dvh;padding:16px 2px;font-size:15px;line-height:1.85;overflow-wrap:anywhere}
@@ -884,12 +881,7 @@ button.note-stat{cursor:pointer}
 .note-save-state{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note-editor-head>div{flex:0 0 auto}
 .note-editor-head>div button{width:38px;height:38px;padding:0;display:grid;place-items:center;font-size:15px}
-.note-editor-meta{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-.note-editor-meta::-webkit-scrollbar{display:none}
-.note-editor-meta select,.note-search-row select,.note-bulk-bar select{
-  appearance:none;-webkit-appearance:none;height:38px;padding:0 30px 0 12px;border-radius:999px;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238f9bb5' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat:no-repeat;background-position:right 11px center;font-weight:700;cursor:pointer;flex:0 0 auto}
+.note-editor-meta{position:relative;z-index:6;padding-bottom:2px}
 .note-editor-meta input{height:38px;border-radius:999px;min-width:130px}
 .note-color-row{flex:0 0 auto;align-items:center;padding:0 2px}
 .note-color-row button{width:19px;height:19px}
@@ -923,7 +915,6 @@ html[data-theme="light"] .note-calc-chip{color:#15803d}
 .note-editor-foot>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note-reminder{position:relative;display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
 .note-reminder>button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:7px 12px;font-size:11.5px;font-weight:750;cursor:pointer;white-space:nowrap}
-.note-reminder-input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;right:0;bottom:0}
 .note-modal-backdrop{position:fixed;inset:0;z-index:80;background:rgba(3,6,14,.6);backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px}
 .note-modal{width:min(100%,380px);padding:20px;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--text);box-shadow:0 24px 60px rgba(0,0,0,.35)}
 .note-modal strong{display:block;font-size:14.5px;line-height:1.65;margin-bottom:13px}
@@ -980,3 +971,32 @@ html[data-theme="light"] .note-calc-chip{color:#15803d}
 .note-settings-section p{color:var(--muted);font-size:11px;line-height:1.6}
 /* Compact AI bar */
 .note-ai-bar button{padding:7px 11px;font-size:11px}
+
+/* Category dropdown layering + reminder sheet (2026-12-16 round 3) */
+.note-select>button{min-height:38px}
+.note-select-menu{max-width:min(280px,86vw);animation:noteMenuIn .16s cubic-bezier(.2,.8,.2,1)}
+.note-select-menu.menu-up{top:auto;bottom:calc(100% + 6px);animation-name:noteMenuUpIn}
+@keyframes noteMenuIn{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes noteMenuUpIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.note-select-menu{animation:none}}
+.note-card-check{flex:0 0 23px;margin-top:2px}
+.note-reminder-sheet{width:min(460px,100%);max-height:min(86dvh,720px);overflow:auto;border:1px solid var(--line);border-radius:24px;background:var(--surface);color:var(--text);padding:16px;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+.note-reminder-presets{display:grid;gap:7px}
+.note-reminder-presets button{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:14px;padding:11px 13px;background:var(--panel);color:var(--text);font-size:13px;font-weight:700;cursor:pointer;text-align:left}
+.note-reminder-presets button:active{transform:scale(.99)}
+.note-reminder-presets small{color:var(--muted);font-size:11px;font-weight:600;white-space:nowrap}
+.note-reminder-custom{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.note-reminder-custom>strong{font-size:13px}
+.note-reminder-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted);font-weight:700}
+.note-stepper{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--panel)}
+.note-stepper button{width:34px;height:34px;border:0;border-radius:999px;background:var(--surface-2);color:var(--text);font-size:16px;font-weight:800;cursor:pointer}
+.note-stepper button:disabled{opacity:.35;cursor:not-allowed}
+.note-stepper b{min-width:92px;text-align:center;color:var(--text);font-size:12.5px}
+.note-reminder-time{display:inline-flex;gap:7px}
+.note-reminder-custom p{margin:12px 0 0;font-size:12px;color:var(--muted)}
+.note-reminder-custom p.warn{color:#f59e0b}
+.note-reminder-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+.note-reminder-actions button{border:1px solid var(--line);background:var(--surface-2);color:var(--text);border-radius:11px;padding:10px 14px;font-size:12.5px;font-weight:750;cursor:pointer}
+.note-reminder-actions button.primary{border:0;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
+.note-reminder-actions button.primary:disabled{opacity:.4;cursor:not-allowed}
+.note-reminder-actions button.danger{color:#f87171;margin-right:auto}
