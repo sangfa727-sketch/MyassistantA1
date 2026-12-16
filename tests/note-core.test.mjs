@@ -368,3 +368,24 @@ test("AI note-system context covers real actions and no faked ones", () => {
   assert.match(NOTE_SYSTEM_CONTEXT, /NO\s+sync|never claim sync/);
   assert.match(NOTE_SYSTEM_CONTEXT, /on-device/);
 });
+
+test("generic table markdown round-trips and exports TSV/CSV", async () => {
+  const { parseNoteBlocks, serializeNoteBlocks, parseTable, serializeTable, tableToTsv, tableToCsv } =
+    await import("../lib/note-core.mjs");
+  const md = "before\n| အမည် | အသက် |\n| --- | --- |\n| အောင်အောင် | 30 |\n| မေမေ | 25 |\nafter";
+  const blocks = parseNoteBlocks(md);
+  assert.equal(blocks[1].type, "table");
+  assert.equal(serializeNoteBlocks(blocks), md);
+  assert.deepEqual(parseTable(blocks[1].text), [
+    ["အမည်", "အသက်"],
+    ["အောင်အောင်", "30"],
+    ["မေမေ", "25"],
+  ]);
+  assert.equal(tableToTsv(parseTable(blocks[1].text)), "အမည်\tအသက်\nအောင်အောင်\t30\nမေမေ\t25");
+  assert.match(tableToCsv([["a,b", 'c"d']]), /"a,b","c""d"/);
+  // Ragged rows normalize to the widest row; pipes in cells escape.
+  assert.equal(serializeTable([["a|b"], ["c", "d"]]), "a\\|b| \nc|d");
+  assert.deepEqual(parseTable(serializeTable([["", ""], ["", ""]])), [["", ""], ["", ""]]);
+  // Old notes without tables are untouched.
+  assert.equal(serializeNoteBlocks(parseNoteBlocks("plain\n- list")), "plain\n- list");
+});
