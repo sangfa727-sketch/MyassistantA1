@@ -30,7 +30,9 @@ import {
   findNumberTokens,
   parseNumberToken,
   computeNumberSelection,
+  numberDeleteRanges,
 } from "../lib/note-core.mjs";
+import { NOTE_SYSTEM_CONTEXT } from "../lib/note-ai-context.mjs";
 
 test("12-5= calculates inline", () => {
   const [r] = evaluateNoteCalculations("12-5=");
@@ -321,4 +323,48 @@ test("computeNumberSelection combines left to right and guards divide by zero", 
   assert.equal(div0.ok, false);
   assert.equal(div0.error, "divide-by-zero");
   assert.equal(computeNumberSelection([100], "+").ok, false);
+});
+
+test("numberDeleteRanges deletes selected numbers leaving clean prose", () => {
+  const apply = (text, tokens) => {
+    let out = text;
+    for (const r of numberDeleteRanges(text, tokens)) out = out.slice(0, r.start) + out.slice(r.end);
+    return out;
+  };
+  const text = "ဆန် 5000 ဆီ 3000 သကြား 2000";
+  const tokens = findNumberTokens(text);
+  assert.equal(apply(text, [tokens[0]]), "ဆန် ဆီ 3000 သကြား 2000");
+  assert.equal(apply(text, tokens), "ဆန် ဆီ သကြား");
+  assert.equal(apply("5000 ဆီ", findNumberTokens("5000 ဆီ")), "ဆီ");
+  assert.equal(apply("ဆန် 5000", findNumberTokens("ဆန် 5000")), "ဆန်");
+  assert.equal(apply("ဆန် 5000။", findNumberTokens("ဆန် 5000။")), "ဆန်။");
+  assert.equal(apply("5000 3000", findNumberTokens("5000 3000")), "");
+  assert.deepEqual(numberDeleteRanges(text, []), []);
+});
+
+test("AI note-system context examples parse as real ledger/HR blocks", () => {
+  const ledger = extractLedgerBlock(NOTE_SYSTEM_CONTEXT);
+  assert.ok(ledger, "ledger example must extract");
+  const parsedLedger = parseLedger(ledger);
+  assert.equal(parsedLedger.openingBalance, 100000);
+  assert.deepEqual(parsedLedger.entries.map((e) => e.type), ["sale", "expense"]);
+  const hr = extractHrBlock(NOTE_SYSTEM_CONTEXT);
+  assert.ok(hr, "hr example must extract");
+  const parsedHr = parseHr(hr);
+  assert.deepEqual(parsedHr.salaries.map((s) => s.mode), ["daily", "monthly"]);
+  assert.equal(parsedHr.entries.filter((e) => e.status === "absent").length, 1);
+});
+
+test("AI note-system context covers real actions and no faked ones", () => {
+  for (const needle of [
+    "/စာရင်း", "/ဝန်ထမ်း", "income", "purchase", "expense",
+    "monthly", "daily", "hourly", "ပျက်ကွက်", "total=",
+    "ရွေးမယ်", "အကုန်ရွေး", "ဖျက်", "Copy", "CSV",
+    "နေ့စာ", "နာရီကြေး", "လစာ",
+  ]) {
+    assert.ok(NOTE_SYSTEM_CONTEXT.includes(needle), `context must mention ${needle}`);
+  }
+  // It must say sync/sharing/OCR do NOT exist, never claim they do.
+  assert.match(NOTE_SYSTEM_CONTEXT, /NO\s+sync|never claim sync/);
+  assert.match(NOTE_SYSTEM_CONTEXT, /on-device/);
 });
