@@ -886,7 +886,26 @@ button.note-stat{cursor:pointer}
 .note-color-row{flex:0 0 auto;align-items:center;padding:0 2px}
 .note-color-row button{width:19px;height:19px}
 .note-title-input{font-size:23px;line-height:1.55;padding:10px 2px 6px;width:100%}
-.note-blocks-wrap{display:flex;flex-direction:column;flex:1}
+.note-blocks-wrap{display:flex;flex-direction:column;flex:1;position:relative}
+/* Tap-a-number: menu, multi-select highlights, operator bar */
+.note-num-menu{position:fixed;z-index:60;display:flex;gap:2px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 14px 36px rgba(2,6,23,.38);animation:note-num-pop .16s ease}
+@keyframes note-num-pop{from{opacity:0;transform:translateY(4px) scale(.97)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.note-num-menu{animation:none}}
+.note-num-menu button{border:0;background:transparent;color:var(--text);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:750;cursor:pointer;white-space:nowrap;min-height:40px}
+.note-num-menu button:active{background:rgba(101,117,245,.22)}
+.note-num-overlay{position:absolute;inset:0;z-index:3;pointer-events:none}
+.note-num-hl{position:absolute;pointer-events:auto;border:1.5px solid rgba(101,117,245,.55);background:rgba(101,117,245,.13);border-radius:7px;padding:0;cursor:pointer;transition:background .15s,border-color .15s}
+.note-num-hl.selected{border-color:var(--accent);background:rgba(101,117,245,.34)}
+.note-num-badge{position:absolute;top:-9px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:10.5px;font-weight:900;display:grid;place-items:center;box-shadow:0 3px 9px rgba(2,6,23,.35)}
+.note-num-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:10px;margin:0 -16px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+.note-num-bar-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.note-num-bar-info strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-num-bar-info span{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-num-ops{display:flex;gap:6px}
+.note-num-ops button{width:44px;height:44px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:21px;font-weight:850;cursor:pointer;box-shadow:0 8px 20px rgba(101,117,245,.32);transition:transform .12s,opacity .15s}
+.note-num-ops button:active{transform:scale(.94)}
+.note-num-ops button:disabled{opacity:.32;box-shadow:none;cursor:default}
+.note-num-close{flex:0 0 auto;width:40px;height:40px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-size:15px;cursor:pointer}
 .note-blocks{flex:1;min-height:38dvh;padding:8px 2px 18px}
 .note-block{display:flex;align-items:flex-start;gap:9px;padding:3px 0;border-radius:10px}
 .note-block-marker{flex:0 0 20px;text-align:center;color:var(--accent);font-weight:800;line-height:1.85;font-size:15px}

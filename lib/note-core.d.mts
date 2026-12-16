@@ -20,6 +20,13 @@ export type SearchableNote = {
 };
 export function normalizeDigits(text: unknown): string;
 export function formatNumber(value: number): string;
+export type NumberToken = { start: number; end: number; text: string; value: number };
+export function parseNumberToken(raw: unknown): number | null;
+export function findNumberTokens(text: string): NumberToken[];
+export function computeNumberSelection(
+  values: number[],
+  op: string
+): { ok: true; value: number; display: string } | { ok: false; error: string };
 export function evaluateNoteCalculations(content: string): NoteCalculation[];
 export function calculationForLine(content: string, lineIndex: number): NoteCalculation | null;
 export function extractTasks(content: string): NoteTask[];

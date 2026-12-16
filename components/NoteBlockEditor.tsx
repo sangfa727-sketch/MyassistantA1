@@ -12,7 +12,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   HR_SALARY_MODES,
   LEDGER_TYPES,
+  computeNumberSelection,
   evaluateNoteCalculations,
+  findNumberTokens,
   formatHours,
   formatNumber,
   hrEntryHours,
@@ -100,6 +102,107 @@ function placeCursor(el: HTMLElement, atEnd = true) {
   const range = document.createRange();
   range.selectNodeContents(el);
   range.collapse(!atEnd);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+// --- Tap-a-number: select / copy / cut / combine with + − × ÷ --------
+// Numbers live inside prose blocks. Offsets are in the block's rendered
+// text (textContent) space; DOM edits happen in that same space and are
+// then read back as markdown by syncBlockText, so storage never changes.
+type NumTokenRef = { blockId: string; start: number; end: number; text: string; value: number };
+const numTokenKey = (t: NumTokenRef) => `${t.blockId}:${t.start}:${t.end}`;
+const isTextBlock = (b: NoteBlock) => b.type !== "ledger" && b.type !== "hr" && b.type !== "divider";
+
+function textNodesOf(el: HTMLElement): Text[] {
+  const nodes: Text[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    nodes.push(node as Text);
+    node = walker.nextNode();
+  }
+  return nodes;
+}
+
+// Character offset (textContent space) of a tap point inside a block.
+function offsetFromPoint(el: HTMLElement, x: number, y: number): number | null {
+  const doc = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  let node: Node | null = null;
+  let nodeOffset = 0;
+  if (doc.caretRangeFromPoint) {
+    const range = doc.caretRangeFromPoint(x, y);
+    if (range) {
+      node = range.startContainer;
+      nodeOffset = range.startOffset;
+    }
+  } else if (doc.caretPositionFromPoint) {
+    const pos = doc.caretPositionFromPoint(x, y);
+    if (pos) {
+      node = pos.offsetNode;
+      nodeOffset = pos.offset;
+    }
+  }
+  if (!node || !el.contains(node)) return null;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+  let offset = 0;
+  for (const textNode of textNodesOf(el)) {
+    if (textNode === node) return offset + nodeOffset;
+    offset += (textNode.textContent || "").length;
+  }
+  return null;
+}
+
+function rangeForOffsets(el: HTMLElement, start: number, end: number): Range | null {
+  const nodes = textNodesOf(el);
+  const range = document.createRange();
+  let offset = 0;
+  let startSet = false;
+  for (const textNode of nodes) {
+    const len = (textNode.textContent || "").length;
+    if (!startSet && start <= offset + len) {
+      range.setStart(textNode, Math.max(0, start - offset));
+      startSet = true;
+    }
+    if (startSet && end <= offset + len) {
+      range.setEnd(textNode, Math.max(0, end - offset));
+      return range;
+    }
+    offset += len;
+  }
+  if (startSet) {
+    range.setEnd(el, el.childNodes.length);
+    return range;
+  }
+  return null;
+}
+
+function insertTextAtOffset(el: HTMLElement, offset: number, text: string) {
+  if (!(el.textContent || "").trim()) el.innerHTML = "";
+  const nodes = textNodesOf(el);
+  let acc = 0;
+  for (const textNode of nodes) {
+    const len = (textNode.textContent || "").length;
+    if (offset <= acc + len) {
+      const at = Math.max(0, offset - acc);
+      const data = textNode.textContent || "";
+      textNode.textContent = data.slice(0, at) + text + data.slice(at);
+      return;
+    }
+    acc += len;
+  }
+  el.appendChild(document.createTextNode(text));
+}
+
+function placeCursorAtOffset(el: HTMLElement, offset: number) {
+  el.focus();
+  const range = rangeForOffsets(el, offset, offset);
+  const sel = window.getSelection();
+  if (!range || !sel) return;
+  range.collapse(true);
   sel.removeAllRanges();
   sel.addRange(range);
 }
@@ -759,6 +862,14 @@ function HrBlock({ text, onChange, onRemove }: { text: string; onChange: (text: 
 export default function NoteBlockEditor({ content, onChange, onAttachClick, onVoiceClick, listening, registerInsertText, autoFocus }: Props) {
   const [blocks, setBlocks] = useState<NoteBlock[]>(() => parseNoteBlocks(content));
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  // Tap-a-number menu + multi-select combine (+ − × ÷).
+  const [numMenu, setNumMenu] = useState<{ token: NumTokenRef; x: number; y: number; copied?: boolean } | null>(null);
+  const [numTokens, setNumTokens] = useState<NumTokenRef[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<string[] | null>(null);
+  const [numRects, setNumRects] = useState<{ key: string; left: number; top: number; width: number; height: number }[]>([]);
+  const [numBarMsg, setNumBarMsg] = useState<string | null>(null);
+  const savedCursorRef = useRef<{ blockId: string; offset: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, HTMLElement>());
   const lastEmitted = useRef(content);
   const blocksRef = useRef(blocks);
@@ -817,6 +928,213 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
       const el = refs.current.get(id);
       if (el) placeCursor(el, atEnd);
     });
+  }
+
+  // --- Tap-a-number ---------------------------------------------------
+  function scanNumTokens(): NumTokenRef[] {
+    const tokens: NumTokenRef[] = [];
+    for (const b of blocksRef.current) {
+      if (!isTextBlock(b)) continue;
+      const el = refs.current.get(b.id);
+      if (!el) continue;
+      for (const t of findNumberTokens(el.textContent || "")) {
+        tokens.push({ blockId: b.id, ...t });
+      }
+    }
+    return tokens;
+  }
+
+  // Tap (or long-press) on a number in prose -> compact in-app menu:
+  // ရွေးမယ် / အကုန်ရွေး / Copy / Cut. Typing dismisses it, so editing
+  // the number itself is never blocked.
+  function handleNumberTap(block: NoteBlock, x: number, y: number): boolean {
+    if (selectedKeys !== null) return false;
+    const el = refs.current.get(block.id);
+    if (!el) return false;
+    const offset = offsetFromPoint(el, x, y);
+    if (offset === null) return false;
+    const token = findNumberTokens(el.textContent || "").find(
+      (t) => offset >= t.start && offset <= t.end
+    );
+    if (!token) {
+      setNumMenu(null);
+      return false;
+    }
+    savedCursorRef.current = { blockId: block.id, offset };
+    setNumMenu({ token: { blockId: block.id, ...token }, x, y });
+    return true;
+  }
+
+  function enterNumSelect(all: boolean) {
+    const tokens = scanNumTokens();
+    setNumTokens(tokens);
+    setNumBarMsg(null);
+    setSelectedKeys(
+      all ? tokens.map(numTokenKey) : numMenu ? [numTokenKey(numMenu.token)] : []
+    );
+    setNumMenu(null);
+    // Hide the keyboard while picking numbers; cursor place is saved.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
+
+  function exitNumSelect() {
+    setSelectedKeys(null);
+    setNumTokens([]);
+    setNumRects([]);
+    setNumBarMsg(null);
+  }
+
+  function toggleNumToken(token: NumTokenRef) {
+    const key = numTokenKey(token);
+    setNumBarMsg(null);
+    setSelectedKeys((prev) =>
+      prev === null ? prev : prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  }
+
+  // Highlight rects are an overlay — the editable DOM is never mutated
+  // just to show selection, so typing/calc behaviour cannot break.
+  useEffect(() => {
+    if (selectedKeys === null) return;
+    function measure() {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const rects: typeof numRects = [];
+      for (const token of numTokens) {
+        const el = refs.current.get(token.blockId);
+        if (!el) continue;
+        const range = rangeForOffsets(el, token.start, token.end);
+        if (!range) continue;
+        for (const r of range.getClientRects()) {
+          rects.push({
+            key: numTokenKey(token),
+            left: r.left - wrapRect.left - 3,
+            top: r.top - wrapRect.top - 2,
+            width: r.width + 6,
+            height: r.height + 4,
+          });
+        }
+      }
+      setNumRects(rects);
+    }
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", measure);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKeys === null, numTokens]);
+
+  // Escape closes the menu / leaves select mode; scrolling closes the
+  // floating menu so it never detaches from its number.
+  useEffect(() => {
+    if (!numMenu && selectedKeys === null) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (numMenu) setNumMenu(null);
+      else exitNumSelect();
+    }
+    function onScroll() {
+      if (numMenu) setNumMenu(null);
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numMenu, selectedKeys === null]);
+
+  async function copyNumToken() {
+    if (!numMenu) return;
+    try {
+      await navigator.clipboard.writeText(numMenu.token.text);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = numMenu.token.text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setNumMenu({ ...numMenu, copied: true });
+    window.setTimeout(() => setNumMenu(null), 900);
+  }
+
+  async function cutNumToken() {
+    if (!numMenu) return;
+    const { token } = numMenu;
+    try {
+      await navigator.clipboard.writeText(token.text);
+    } catch {
+      /* still cut — the number leaves the note either way */
+    }
+    const el = refs.current.get(token.blockId);
+    setNumMenu(null);
+    if (!el) return;
+    const range = rangeForOffsets(el, token.start, token.end);
+    if (range) range.deleteContents();
+    if (!(el.textContent || "").trim()) el.innerHTML = "";
+    syncBlockText(token.blockId);
+    setBlocks([...blocksRef.current]);
+    placeCursorAtOffset(el, token.start);
+  }
+
+  // The total lands where the typing cursor was when the first number
+  // was tapped. If that cursor sat inside a number, the answer goes
+  // right after that number instead of splitting it.
+  function insertAnswerAtCursor(display: string) {
+    const cursor = savedCursorRef.current;
+    const current = blocksRef.current;
+    let target =
+      (cursor && current.find((b) => b.id === cursor.blockId && isTextBlock(b))) || null;
+    if (!target) target = [...current].reverse().find(isTextBlock) || null;
+    if (!target) {
+      const fresh = newBlock("p", display);
+      emit([...current, fresh]);
+      focusBlock(fresh.id);
+      return;
+    }
+    const el = refs.current.get(target.id);
+    if (!el) return;
+    const text = el.textContent || "";
+    let offset =
+      cursor && target.id === cursor.blockId
+        ? Math.min(cursor.offset, text.length)
+        : text.length;
+    const inside = findNumberTokens(text).find((t) => offset > t.start && offset < t.end);
+    if (inside) offset = inside.end;
+    const before = text.slice(0, offset);
+    const after = text.slice(offset);
+    const lead = before && !/[\s(=]$/.test(before) ? " " : "";
+    const trail = after && !/^[\s).,;:]/.test(after) ? " " : "";
+    const insert = `${lead}${display}${trail}`;
+    insertTextAtOffset(el, offset, insert);
+    syncBlockText(target.id);
+    setBlocks([...blocksRef.current]);
+    placeCursorAtOffset(el, offset + insert.length);
+  }
+
+  function applyNumOperator(op: string) {
+    if (selectedKeys === null) return;
+    const chosen = numTokens.filter((t) => selectedKeys.includes(numTokenKey(t)));
+    const result = computeNumberSelection(chosen.map((t) => t.value), op);
+    if (!result.ok) {
+      setNumBarMsg(
+        result.error === "divide-by-zero"
+          ? "သုညနဲ့ စားလို့ မရပါ — ကိန်း ပြန်ရွေးပါ"
+          : "ကိန်း ၂ ခုအနည်းဆုံး ရွေးပါ"
+      );
+      return;
+    }
+    exitNumSelect();
+    // Let contentEditable switch back on before inserting + focusing.
+    requestAnimationFrame(() => insertAnswerAtCursor(result.display));
   }
 
   function handleInput(block: NoteBlock) {
@@ -1119,10 +1437,14 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
   }, []);
 
   const focusedType = blocks.find((b) => b.id === focusedId)?.type;
+  const numSelectActive = selectedKeys !== null;
+  const chosenTokens = numSelectActive
+    ? numTokens.filter((t) => selectedKeys.includes(numTokenKey(t)))
+    : [];
   let numberCounter = 0;
 
   return (
-    <div className="note-blocks-wrap">
+    <div className="note-blocks-wrap" ref={wrapRef}>
       <div className="note-blocks" role="textbox" aria-label="Note content" aria-multiline="true">
         {blocks.map((block, index) => {
           if (block.type === "number") numberCounter += 1;
@@ -1202,11 +1524,23 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
                   }
                 }}
                 className="note-block-edit"
-                contentEditable
+                contentEditable={!numSelectActive}
                 suppressContentEditableWarning
                 data-placeholder={placeholder}
                 onFocus={() => setFocusedId(block.id)}
-                onInput={() => handleInput(block)}
+                onInput={() => {
+                  if (numMenu) setNumMenu(null);
+                  handleInput(block);
+                }}
+                onClick={(e) => {
+                  if (window.getSelection()?.isCollapsed === false) return;
+                  handleNumberTap(block, e.clientX, e.clientY);
+                }}
+                onContextMenu={(e) => {
+                  // Long-press on a number shows our menu, not the
+                  // browser's. Long-press elsewhere keeps native paste etc.
+                  if (handleNumberTap(block, e.clientX, e.clientY)) e.preventDefault();
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleEnter(block, e);
                   else if (e.key === "Backspace") handleBackspace(block, e);
@@ -1243,6 +1577,90 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         })}
       </div>
 
+      {numSelectActive && (
+        <div className="note-num-overlay" aria-hidden="false">
+          {numRects.map((rect, i) => {
+            const token = numTokens.find((t) => numTokenKey(t) === rect.key);
+            if (!token) return null;
+            const order = chosenTokens.findIndex((t) => numTokenKey(t) === rect.key);
+            const selected = order >= 0;
+            return (
+              <button
+                key={`${rect.key}-${i}`}
+                type="button"
+                className={`note-num-hl${selected ? " selected" : ""}`}
+                style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+                aria-pressed={selected}
+                aria-label={`ကိန်း ${token.text}${selected ? " ရွေးထားပြီး" : " ရွေးမယ်"}`}
+                onClick={() => toggleNumToken(token)}
+              >
+                {selected && <span className="note-num-badge">{order + 1}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {numMenu && (
+        <div
+          className="note-num-menu"
+          role="menu"
+          aria-label={`ကိန်း ${numMenu.token.text}`}
+          style={{
+            left: Math.max(8, Math.min(numMenu.x - 130, (typeof window !== "undefined" ? window.innerWidth : 360) - 268)),
+            top: numMenu.y > 110 ? numMenu.y - 56 : numMenu.y + 26,
+          }}
+        >
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => enterNumSelect(false)}>
+            ရွေးမယ်
+          </button>
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => enterNumSelect(true)}>
+            အကုန်ရွေး
+          </button>
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => void copyNumToken()}>
+            {numMenu.copied ? "✓ Copy ပြီးပြီ" : "Copy"}
+          </button>
+          <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => void cutNumToken()}>
+            Cut
+          </button>
+        </div>
+      )}
+
+      {numSelectActive ? (
+        <div className="note-num-bar" aria-label="ကိန်းရွေးပြီး တွက်မယ်">
+          <div className="note-num-bar-info" aria-live="polite">
+            <strong>
+              {chosenTokens.length > 0
+                ? `ကိန်း ${chosenTokens.length} ခု ရွေးထားတယ်`
+                : "ကိန်းတွေကို နှိပ်ပြီး ရွေးပါ"}
+            </strong>
+            <span>
+              {numBarMsg ||
+                (chosenTokens.length === 1
+                  ? "နောက်ထပ် ကိန်းတစ်ခု ထပ်နှိပ်ပြီး ရွေးပါ"
+                  : chosenTokens.map((t) => formatNumber(t.value)).join(" · "))}
+            </span>
+          </div>
+          <div className="note-num-ops" role="group" aria-label="သင်္ချာ သင်္ဂေတ">
+            {["+", "−", "×", "÷"].map((op) => (
+              <button
+                key={op}
+                type="button"
+                disabled={chosenTokens.length < 2}
+                aria-label={
+                  op === "+" ? "ပေါင်းမယ်" : op === "−" ? "နှုတ်မယ်" : op === "×" ? "မြှောက်မယ်" : "စားမယ်"
+                }
+                onClick={() => applyNumOperator(op === "−" ? "-" : op)}
+              >
+                {op}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="note-num-close" aria-label="ကိန်းရွေးတာ ပိတ်မယ်" onClick={exitNumSelect}>
+            ✕
+          </button>
+        </div>
+      ) : (
       <div className="note-toolbar" aria-label="Formatting">
         <button className={focusedType === "h1" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("h1")}>H1</button>
         <button className={focusedType === "h2" ? "active" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setBlockType("h2")}>H2</button>
@@ -1261,6 +1679,7 @@ export default function NoteBlockEditor({ content, onChange, onAttachClick, onVo
         <button onMouseDown={(e) => e.preventDefault()} onClick={onAttachClick}>📎 File</button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={onVoiceClick} className={listening ? "active" : ""}>{listening ? "● နားထောင်နေသည်" : "🎙 Voice"}</button>
       </div>
+      )}
     </div>
   );
 }

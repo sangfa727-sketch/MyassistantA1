@@ -27,6 +27,9 @@ import {
   hrToTsv,
   hrToCsv,
   extractHrBlock,
+  findNumberTokens,
+  parseNumberToken,
+  computeNumberSelection,
 } from "../lib/note-core.mjs";
 
 test("12-5= calculates inline", () => {
@@ -283,4 +286,39 @@ test("hr block round-trips through note blocks beside prose", () => {
   const blocks = parseNoteBlocks(md);
   assert.deepEqual(blocks.map((b) => b.type), ["p", "p", "hr", "p", "p"]);
   assert.equal(serializeNoteBlocks(blocks), md);
+});
+
+test("findNumberTokens finds prose numbers with commas, decimals, Burmese digits", () => {
+  const text = "ဆန် 5,000 ဆီ ၃၀၀၀ သကြား 12.5 ဆား 500, နောက်";
+  const tokens = findNumberTokens(text);
+  assert.deepEqual(tokens.map((t) => t.value), [5000, 3000, 12.5, 500]);
+  assert.deepEqual(tokens.map((t) => t.text), ["5,000", "၃၀၀၀", "12.5", "500"]);
+  for (const t of tokens) assert.equal(text.slice(t.start, t.end), t.text);
+});
+
+test("findNumberTokens keeps 5-3 as two numbers and signs a clear negative", () => {
+  assert.deepEqual(findNumberTokens("5-3").map((t) => t.value), [5, 3]);
+  assert.deepEqual(findNumberTokens("အကြွေး -2000 ရှိတယ်").map((t) => t.value), [-2000]);
+  assert.deepEqual(findNumberTokens("well-5").map((t) => t.value), [5]);
+  assert.deepEqual(findNumberTokens("ကိန်းမရှိပါ").length, 0);
+});
+
+test("parseNumberToken reads commas and Burmese digits", () => {
+  assert.equal(parseNumberToken("1,000"), 1000);
+  assert.equal(parseNumberToken("၅၀၀၀"), 5000);
+  assert.equal(parseNumberToken("12.5"), 12.5);
+  assert.equal(parseNumberToken(""), null);
+  assert.equal(parseNumberToken("-"), null);
+});
+
+test("computeNumberSelection combines left to right and guards divide by zero", () => {
+  assert.equal(computeNumberSelection([5000, 3000, 2000], "+").display, "10,000");
+  assert.equal(computeNumberSelection([5000, 3000, 2000], "-").value, 0);
+  assert.equal(computeNumberSelection([12, 3, 2], "×").value, 72);
+  assert.equal(computeNumberSelection([100, 4, 5], "÷").value, 5);
+  assert.equal(computeNumberSelection([0.1, 0.2], "+").display, "0.3");
+  const div0 = computeNumberSelection([100, 0], "÷");
+  assert.equal(div0.ok, false);
+  assert.equal(div0.error, "divide-by-zero");
+  assert.equal(computeNumberSelection([100], "+").ok, false);
 });
