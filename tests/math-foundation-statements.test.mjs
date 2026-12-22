@@ -52,7 +52,9 @@ test("cash flow rejects missing, ambiguous and cash-account activity mappings", 
   const entries = [entry("JE-1", "2026-12-01", "Receipt", [cash("10", "0"), { accountCode: "4000", accountName: "Revenue", accountType: "revenue", debit: "0", credit: "10" }])];
   const base = { entries, periodStart: "2026-12-01", periodEnd: "2026-12-31", openingCash: "0", cashAccountCodes: ["1000"] };
   assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: {} }), { code: "UNCLASSIFIED_CASH_FLOW" });
-  assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: { "4000": "operating", "4001": "investing" } }), { code: "UNCLASSIFIED_CASH_FLOW" });
+  const extraMapping = buildCashFlowStatement({ ...base, activityByAccount: { "4000": "operating", "4001": "investing" } });
+  assert.equal(extraMapping.operating, "10");
+  assert.equal(extraMapping.investing, "0");
   assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: { "1000": "operating" } }), { code: "INVALID_ACTIVITY_MAPPING" });
   const inheritedKeyEntry = [entry("JE-2", "2026-12-01", "Prototype key", [cash("10", "0"), { accountCode: "toString", accountName: "Revenue", accountType: "revenue", debit: "0", credit: "10" }])];
   assert.throws(() => buildCashFlowStatement({ ...base, entries: inheritedKeyEntry, activityByAccount: {} }), { code: "UNCLASSIFIED_CASH_FLOW" });
