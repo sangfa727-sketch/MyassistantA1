@@ -73,8 +73,9 @@ test("trial balance classifies debit and credit normal balances and balances", (
   assert.equal(result.balanced, true);
 });
 
-test("ledger rejects duplicate journal IDs and conflicting account metadata", () => {
+test("ledger rejects sparse entry arrays, duplicate journal IDs and conflicting account metadata", () => {
   const entry = journal();
+  assert.throws(() => buildGeneralLedger({ entries: new Array(1) }), { code: "INVALID_JOURNAL_ENTRY" });
   assert.throws(() => buildGeneralLedger({ entries: [entry, entry] }), { code: "DUPLICATE_JOURNAL_ID" });
   const conflicting = createJournalEntry({
     entryId: "JE-003", date: "2026-12-03", description: "Bad metadata",
