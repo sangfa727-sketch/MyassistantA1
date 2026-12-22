@@ -58,3 +58,15 @@ test("comparison handles sign and differing scales", () => {
   assert.equal(Decimal.from("-1.21").compare("-1.2"), -1);
   assert.equal(Decimal.from("0").compare("-0.001"), 1);
 });
+
+test("constructor and BigInt inputs enforce the same magnitude bounds", () => {
+  const oversized = 10n ** 60n;
+  assert.throws(() => new Decimal(oversized), (error) => error.code === "DECIMAL_RANGE");
+  assert.throws(() => Decimal.from(oversized), (error) => error.code === "DECIMAL_RANGE");
+  assert.throws(() => Decimal.from("9".repeat(60)).multiply("10"), (error) => error.code === "DECIMAL_RANGE");
+});
+
+test("zero multiplication stays zero at maximum supported fractional precision", () => {
+  const tiny = Decimal.from("0." + "0".repeat(29) + "1");
+  assert.equal(Decimal.from("0").multiply(tiny).toString(), "0");
+});
