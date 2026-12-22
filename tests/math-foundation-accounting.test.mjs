@@ -34,7 +34,7 @@ test("journal entry rejects invalid dates, one-sided entries, zero lines and unk
     { accountCode: "1000", accountName: "Cash", accountType: "asset", debit: "0", credit: "0" },
     { accountCode: "3000", accountName: "Capital", accountType: "equity", debit: "0", credit: "0" }
   ] }), { code: "INVALID_JOURNAL_SIDE" });
-  assert.throws(() => createJournalEntry({ ...journal(), entryId: "JE-2", unexpected: true }), { code: "UNEXPECTED_JOURNAL_FIELD" });
+  assert.throws(() => createJournalEntry({ entryId: "JE-2", date: "2026-12-01", description: "bad", lines: journal().lines, unexpected: true }), { code: "UNEXPECTED_JOURNAL_FIELD" });
 });
 
 test("general ledger aggregates normal-side balances and deterministic movements", () => {
