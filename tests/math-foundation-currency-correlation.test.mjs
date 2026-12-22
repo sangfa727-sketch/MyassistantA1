@@ -29,7 +29,7 @@ test("FX correlation validates alignment, duplicates, price positivity and field
     { pair: "EURUSD", prices: ["1", "2", "3", "4"] },
     { pair: "GBPUSD", prices: ["2", "3", "4", "5"] }
   ];
-  assert.throws(() => calculateCurrencyCorrelation({ series: [base[0], { ...base[1], prices: ["1", "2", "3"] }] }), { code: "MISALIGNED_CORRELATION_SERIES" });
+  assert.throws(() => calculateCurrencyCorrelation({ series: [base[0], { ...base[1], prices: ["1", "2", "3", "4", "5"] }] }), { code: "MISALIGNED_CORRELATION_SERIES" });
   assert.throws(() => calculateCurrencyCorrelation({ series: [base[0], base[0]] }), { code: "DUPLICATE_FX_PAIR" });
   assert.throws(() => calculateCurrencyCorrelation({ series: [base[0], { pair: "USDJPY", prices: ["1", "2", "0", "4"] }] }), { code: "INVALID_CURRENCY_CORRELATION_PRICE" });
   assert.throws(() => calculateCurrencyCorrelation({ series: base, unknown: true }), { code: "UNEXPECTED_CURRENCY_CORRELATION_FIELD" });
