@@ -5,7 +5,7 @@ const find = (result, id) => result.ratios.find(item => item.id === id);
 
 test("calculates liquidity, profitability, leverage, efficiency and cash-flow ratios", () => {
   const result = calculateFinancialRatios({
-    incomeStatement: { revenue: "2000", costOfGoodsSold: "1200", operatingIncome: "300", netIncome: "200", interestExpense: "50" },
+    incomeStatement: { revenue: "2000", netCreditSales: "1800", costOfGoodsSold: "1200", operatingIncome: "300", netIncome: "200", interestExpense: "50" },
     balanceSheet: { cash: "200", currentAssets: "800", inventory: "300", currentLiabilities: "400", totalAssets: "2000", totalLiabilities: "1000", totalEquity: "1000" },
     averages: { averageInventory: "400", averageReceivables: "250", averageTotalAssets: "1800", averageTotalEquity: "900" },
     cashFlow: { operatingCashFlow: "250", capitalExpenditures: "80" }
@@ -22,7 +22,7 @@ test("calculates liquidity, profitability, leverage, efficiency and cash-flow ra
   assert.equal(find(result, "leverage.debt-to-equity").value, "1");
   assert.equal(find(result, "leverage.interest-coverage").value, "6");
   assert.equal(find(result, "efficiency.inventory-turnover").value, "3");
-  assert.equal(find(result, "efficiency.receivables-turnover").value, "8");
+  assert.equal(find(result, "efficiency.receivables-turnover").value, "7.2");
   assert.equal(find(result, "efficiency.asset-turnover").value, "1.111111111111");
   assert.equal(find(result, "cashflow.operating-cash-flow").value, "0.625");
   assert.equal(result.cashFlow.value, "170");
