@@ -9,6 +9,12 @@ test("decimal addition and subtraction avoid binary floating-point errors", () =
   assert.equal(Decimal.from("-4.2").add("1.1").toString(), "-3.1");
 });
 
+test("decimal modulo is exact and follows the dividend sign", () => {
+  assert.equal(Decimal.from("10.5").modulo("3").toString(), "1.5");
+  assert.equal(Decimal.from("-10").modulo("3").toString(), "-1");
+  assert.throws(() => Decimal.from("10").modulo("0"), (error) => error.code === "DIVISION_BY_ZERO");
+});
+
 test("decimal multiplication is exact within the configured scale", () => {
   assert.equal(Decimal.from("19.99").multiply("3").toString(), "59.97");
   assert.equal(Decimal.from("-1.25").multiply("2.4").toString(), "-3");
@@ -42,6 +48,7 @@ test("rejects unsafe JavaScript numbers, exponent notation and malformed decimal
 test("rejects division by zero, invalid operations, operands and precision", () => {
   assert.throws(() => calculateDecimal({ operation: "divide", operands: ["1", "0"] }), (error) => error.code === "DIVISION_BY_ZERO");
   assert.throws(() => calculateDecimal({ operation: "power", operands: ["2", "3"] }), (error) => error.code === "UNSUPPORTED_OPERATION");
+  assert.equal(calculateDecimal({ operation: "modulo", operands: ["17", "5"] }).result, "2");
   assert.throws(() => calculateDecimal({ operation: "add", operands: ["1"] }), (error) => error.code === "INVALID_OPERANDS");
   assert.throws(() => calculateDecimal({ operation: "divide", operands: ["1", "3"], precision: 31 }), (error) => error.code === "INVALID_PRECISION");
 });
