@@ -29,8 +29,9 @@ test("journal entry validates and freezes exact balanced debit-credit lines", ()
   ] }), { code: "UNBALANCED_JOURNAL_ENTRY" });
 });
 
-test("journal entry rejects invalid dates, one-sided entries, zero lines and unknown fields", () => {
+test("journal entry rejects invalid dates, one-sided entries, sparse lines and unknown fields", () => {
   assert.throws(() => createJournalEntry({ ...journalInput(), entryId: "JE-2", date: "2026-02-30" }), { code: "INVALID_JOURNAL_DATE" });
+  assert.throws(() => createJournalEntry({ ...journalInput(), entryId: "JE-2", lines: new Array(2) }), { code: "INVALID_JOURNAL_LINE" });
   assert.throws(() => createJournalEntry({ entryId: "JE-2", date: "2026-12-01", description: "bad", lines: [
     { accountCode: "1000", accountName: "Cash", accountType: "asset", debit: "0", credit: "0" },
     { accountCode: "3000", accountName: "Capital", accountType: "equity", debit: "0", credit: "0" }
