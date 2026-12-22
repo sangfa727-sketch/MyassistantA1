@@ -12,7 +12,7 @@ test("currency strength ranks relative currency contributions from a multi-pair 
   assert.equal(result.currencyCount, 3);
   assert.equal(result.rankings[0].currency, "EUR");
   assert.equal(result.rankings[0].rank, 1);
-  assert.equal(result.rankings.find(row => row.currency === "GBP").strengthScore, "-1.000000");
+  assert.equal(result.rankings.find(row => row.currency === "GBP").strengthScore, "-1");
   assert.ok(Object.isFrozen(result));
   assert.ok(Object.isFrozen(result.rankings));
 });
@@ -26,8 +26,8 @@ test("currency strength supports explicit pair weighting", () => {
     { pair: "EURUSD", startPrice: "1", endPrice: "1.1", weight: "3" },
     { pair: "EURGBP", startPrice: "1", endPrice: "0.9", weight: "1" }
   ] });
-  assert.equal(equal.rankings.find(row => row.currency === "EUR").strengthScore, "0.000000");
-  assert.equal(weighted.rankings.find(row => row.currency === "EUR").strengthScore, "5.000000");
+  assert.equal(equal.rankings.find(row => row.currency === "EUR").strengthScore, "0");
+  assert.equal(weighted.rankings.find(row => row.currency === "EUR").strengthScore, "5");
 });
 
 test("currency strength validates pair count, duplicate pairs, invalid prices and fields", () => {
