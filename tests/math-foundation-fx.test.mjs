@@ -27,7 +27,7 @@ test("FX pip value derives quote-currency value from lots, contract size and exp
 });
 
 test("FX pip value requires explicit positive conversion, pip size and valid pair", () => {
-  assert.throws(() => calculateFxPipValue({ pair: "EURUSD", lots: "1", pipSize: "0.0001" }), { code: "INVALID_DECIMAL" });
+  assert.throws(() => calculateFxPipValue({ pair: "EURUSD", lots: "1", pipSize: "0.0001" }), { code: "MISSING_FX_RATE" });
   assert.throws(() => calculateFxPipValue({ pair: "EURUSD", lots: "1", pipSize: "0", quoteToAccountRate: "1" }), { code: "INVALID_FX_VALUE" });
   assert.throws(() => calculateFxPipValue({ pair: "EUR", lots: "1", pipSize: "0.0001", quoteToAccountRate: "1" }), { code: "INVALID_FX_PAIR" });
 });
@@ -49,6 +49,7 @@ test("FX margin validates leverage and uses supplied quote conversion", () => {
   });
   assert.equal(result.quoteNotional, "3800000");
   assert.equal(result.marginRequiredAccount, "509.2");
+  assert.throws(() => calculateFxMarginRequirement({ pair: "EURUSD", lots: "1", price: "1.1", leverage: "100" }), { code: "MISSING_FX_RATE" });
   assert.throws(() => calculateFxMarginRequirement({ pair: "EURUSD", lots: "1", price: "1.1", leverage: "0", quoteToAccountRate: "1" }), { code: "INVALID_FX_VALUE" });
   assert.throws(() => calculateFxMarginRequirement({ pair: "EURUSD", lots: "1", price: "1.1", leverage: "1001", quoteToAccountRate: "1" }), { code: "FX_LEVERAGE_LIMIT" });
 });
@@ -67,5 +68,6 @@ test("FX trading cost separates spread and round-turn commission", () => {
 test("FX trading cost rejects negative costs and handles zero spread", () => {
   const zero = calculateFxTradingCost({ pair: "EURUSD", lots: "0.1", spreadPips: "0", pipSize: "0.0001", quoteToAccountRate: "1" });
   assert.equal(zero.totalRoundTurnCostAccount, "0");
+  assert.throws(() => calculateFxTradingCost({ pair: "EURUSD", lots: "1", spreadPips: "1", pipSize: "0.0001" }), { code: "MISSING_FX_RATE" });
   assert.throws(() => calculateFxTradingCost({ pair: "EURUSD", lots: "1", spreadPips: "-1", pipSize: "0.0001", quoteToAccountRate: "1" }), { code: "INVALID_FX_VALUE" });
 });
