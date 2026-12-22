@@ -73,3 +73,12 @@ test("formula calls reject missing, extra, inherited and unsafe inputs", () => {
   assert.throws(() => calculateBusinessFormula({ formulaId: "business.gross-margin-percent", inputs: { revenue: "0", costOfGoodsSold: "1" } }), { code: "ZERO_REVENUE" });
   assert.throws(() => calculateBusinessFormula({ formulaId: "business.price-from-margin", inputs: { cost: "10", targetMarginPercent: "100" } }), { code: "INVALID_TARGET_MARGIN" });
 });
+
+test("price-from-margin preserves valid margins extremely close to 100 percent", () => {
+  const result = calculateBusinessFormula({
+    formulaId: "business.price-from-margin",
+    inputs: { cost: "1", targetMarginPercent: "99.999999999999999999" }
+  });
+  assert.equal(result.outputs.sellingPrice, "100000000000000000000.00");
+  assert.equal(result.exact, true);
+});
