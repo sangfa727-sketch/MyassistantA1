@@ -4,6 +4,7 @@ import { calculateArithmeticExpression } from "../../../lib/calculator.mjs";
 import { NOTE_SYSTEM_CONTEXT } from "../../../lib/note-ai-context.mjs";
 import { readBoundedJson } from "../../../lib/request-body.mjs";
 import { createInMemoryRateLimiter } from "../../../lib/rate-limit.mjs";
+import { getRateLimitKey } from "../../../lib/rate-limit-key.mjs";
 import {
   createSessionCookieValue,
   sessionCookieName,
@@ -22,11 +23,6 @@ const chatRateLimiter = createInMemoryRateLimiter({
 const MAX_MESSAGE_CHARS = 12_000;
 const MAX_REQUEST_BODY_BYTES = 100_000;
 const MAX_TOOL_ROUNDS = 3;
-
-function rateLimitKey(request: NextRequest) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  return forwarded?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
-}
 
 const SYSTEM_PROMPT = `You are My Assistant A1, a practical, friendly, multilingual personal AI assistant.
 Primary language: Burmese (Myanmar). Reply in the user's language when clear, and use Burmese when they write Burmese.
@@ -77,7 +73,7 @@ function isUuid(value: unknown): value is string {
 }
 
 export async function POST(request: NextRequest) {
-  const limit = chatRateLimiter.check(rateLimitKey(request));
+  const limit = chatRateLimiter.check(getRateLimitKey(request.headers));
   if (!limit.allowed) {
     return NextResponse.json({ error: "Request limit reached. Please try again shortly.", retryAfter: limit.retryAfter }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
   }
