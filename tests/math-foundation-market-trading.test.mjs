@@ -60,3 +60,15 @@ test("trading risk rejects invalid direction, levels and percentages", () => {
   assert.throws(() => calculatePositionSize({ accountEquity: "1000", riskPercent: "1", entryPrice: "10", stopLossPrice: "11", valuePerPriceUnit: "1", direction: "long" }), { code: "INVALID_STOP_LOSS" });
   assert.throws(() => calculateTradeExpectancy({ winRatePercent: "101", averageWinR: "2", averageLossR: "1" }), { code: "INVALID_EXPECTANCY_INPUT" });
 });
+
+test("market calculations accept signed commodity prices and reject sparse indicator inputs", () => {
+  const candles = analyzeCandles({ candles: [{ open: "-2", high: "1", low: "-3", close: "0", volume: "4" }] });
+  assert.equal(candles.candles[0].range, "4");
+  assert.equal(calculateSMA({ values: ["-3", "-2", "-1"], period: 3 }).value, "-2");
+  assert.throws(() => calculateSMA({ values: Object.assign(new Array(3), { 0: "1", 2: "3" }), period: 3 }), { code: "INVALID_INDICATOR_SERIES" });
+  assert.throws(() => calculateRSI({ closes: Object.assign(new Array(3), { 0: "1", 2: "3" }), period: 2 }), { code: "INVALID_INDICATOR_SERIES" });
+});
+
+test("signed commodity trade prices are valid when long/short levels are ordered correctly", () => {
+  assert.equal(calculateTradeRiskReward({ entryPrice: "-10", stopLossPrice: "-12", takeProfitPrice: "-6", direction: "long" }).rewardToRisk, "2");
+});
