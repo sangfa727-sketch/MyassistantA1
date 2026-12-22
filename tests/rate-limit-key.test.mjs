@@ -8,7 +8,7 @@ test("does not trust forwarded headers when no trusted proxy header is configure
     "x-real-ip": "203.0.113.11"
   });
 
-  assert.equal(getRateLimitKey(headers, undefined), "untrusted-client");
+  assert.equal(getRateLimitKey(headers, ""), "untrusted-client");
 });
 
 test("uses only the explicitly configured trusted proxy header", () => {
