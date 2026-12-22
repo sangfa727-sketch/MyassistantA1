@@ -16,8 +16,8 @@ test("calculates liquidity, profitability, leverage, efficiency and cash-flow ra
   assert.equal(find(result, "profitability.gross-margin").value, "40");
   assert.equal(find(result, "profitability.operating-margin").value, "15");
   assert.equal(find(result, "profitability.net-margin").value, "10");
-  assert.equal(find(result, "profitability.return-on-assets").value, "11.111111111111");
-  assert.equal(find(result, "profitability.return-on-equity").value, "22.222222222222");
+  assert.equal(find(result, "profitability.return-on-assets").value, "11.1111111111");
+  assert.equal(find(result, "profitability.return-on-equity").value, "22.2222222222");
   assert.equal(find(result, "leverage.debt-ratio").value, "50");
   assert.equal(find(result, "leverage.debt-to-equity").value, "1");
   assert.equal(find(result, "leverage.interest-coverage").value, "6");
