@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ACCOUNT_TYPES, createJournalEntry, buildGeneralLedger, buildTrialBalance } from "../lib/math-foundation/accounting.mjs";
 
-const journal = () => createJournalEntry({
+const journalInput = () => ({
   entryId: "JE-001", date: "2026-12-01", description: "Owner funds business",
   lines: [
     { accountCode: "1000", accountName: "Cash", accountType: "asset", debit: "1000.00", credit: "0" },
     { accountCode: "3000", accountName: "Owner capital", accountType: "equity", debit: "0", credit: "1000.00" }
   ]
 });
+const journal = () => createJournalEntry(journalInput());
 
 test("account types expose standard normal-balance classifications", () => {
   assert.deepEqual(Object.keys(ACCOUNT_TYPES).sort(), ["asset", "equity", "expense", "liability", "revenue"]);
@@ -22,14 +23,14 @@ test("journal entry validates and freezes exact balanced debit-credit lines", ()
   assert.equal(entry.totalDebits, "1000");
   assert.equal(entry.totalCredits, "1000");
   assert.ok(Object.isFrozen(entry) && Object.isFrozen(entry.lines));
-  assert.throws(() => createJournalEntry({ ...entry, entryId: "JE-2", lines: [
+  assert.throws(() => createJournalEntry({ ...journalInput(), entryId: "JE-2", lines: [
     { accountCode: "1000", accountName: "Cash", accountType: "asset", debit: "10.001", credit: "0" },
     { accountCode: "3000", accountName: "Capital", accountType: "equity", debit: "0", credit: "10" }
   ] }), { code: "UNBALANCED_JOURNAL_ENTRY" });
 });
 
 test("journal entry rejects invalid dates, one-sided entries, zero lines and unknown fields", () => {
-  assert.throws(() => createJournalEntry({ ...journal(), entryId: "JE-2", date: "2026-02-30" }), { code: "INVALID_JOURNAL_DATE" });
+  assert.throws(() => createJournalEntry({ ...journalInput(), entryId: "JE-2", date: "2026-02-30" }), { code: "INVALID_JOURNAL_DATE" });
   assert.throws(() => createJournalEntry({ entryId: "JE-2", date: "2026-12-01", description: "bad", lines: [
     { accountCode: "1000", accountName: "Cash", accountType: "asset", debit: "0", credit: "0" },
     { accountCode: "3000", accountName: "Capital", accountType: "equity", debit: "0", credit: "0" }
