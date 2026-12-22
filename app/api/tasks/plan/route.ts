@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBoundedJson } from "../../../../lib/request-body.mjs";
 import { createInMemoryRateLimiter } from "../../../../lib/rate-limit.mjs";
+import { getRateLimitKey } from "../../../../lib/rate-limit-key.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,19 +16,13 @@ const taskRateLimiter = createInMemoryRateLimiter({
   maxEntries: 10_000
 });
 
-function keyOf(request: NextRequest) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || request.headers.get("x-real-ip")
-    || "unknown";
-}
-
 function cleanTitle(value: unknown) {
   if (typeof value !== "string") return "";
   return value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TITLE);
 }
 
 export async function POST(request: NextRequest) {
-  const limit = taskRateLimiter.check(keyOf(request));
+  const limit = taskRateLimiter.check(getRateLimitKey(request.headers));
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Task planner rate limit reached. Please try again shortly.", retryAfter: limit.retryAfter },
