@@ -4,9 +4,9 @@ import { calculateCurrencyCorrelation } from "../lib/math-foundation/currency-co
 
 test("FX correlation detects perfectly aligned and inverse return series", () => {
   const result = calculateCurrencyCorrelation({ series: [
-    { pair: "EURUSD", prices: ["1", "2", "3", "4", "5"] },
-    { pair: "GBPUSD", prices: ["2", "4", "6", "8", "10"] },
-    { pair: "USDJPY", prices: ["5", "4", "3", "2", "1"] }
+    { pair: "EURUSD", prices: ["100", "110", "99", "108.9", "98.01"] },
+    { pair: "GBPUSD", prices: ["200", "220", "198", "217.8", "196.02"] },
+    { pair: "USDJPY", prices: ["100", "90", "99", "89.1", "98.01"] }
   ] });
   assert.equal(result.returnObservationCount, 4);
   assert.equal(result.matrix[0].correlations[1], "1");
