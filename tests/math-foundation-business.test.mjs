@@ -82,3 +82,94 @@ test("price-from-margin preserves valid margins extremely close to 100 percent",
   assert.equal(result.outputs.sellingPrice, "100000000000000000000.00");
   assert.equal(result.exact, true);
 });
+
+test("accounting equation verifies assets against liabilities and equity", () => {
+  const balanced = calculateBusinessFormula({
+    formulaId: "accounting.accounting-equation",
+    inputs: { assets: "1500", liabilities: "900", equity: "600" }
+  });
+  assert.equal(balanced.outputs.liabilitiesAndEquity, "1500.00");
+  assert.equal(balanced.outputs.balanceDifference, "0");
+  assert.equal(balanced.outputs.balanced, true);
+
+  const unbalanced = calculateBusinessFormula({
+    formulaId: "accounting.accounting-equation",
+    inputs: { assets: "1500", liabilities: "900", equity: "599.99" }
+  });
+  assert.equal(unbalanced.outputs.balanceDifference, "0.01");
+  assert.equal(unbalanced.outputs.balanced, false);
+  assert.throws(() => calculateBusinessFormula({
+    formulaId: "accounting.accounting-equation",
+    inputs: { assets: "-1", liabilities: "0", equity: "1" }
+  }), { code: "NEGATIVE_ACCOUNT_TOTAL" });
+});
+
+test("debit and credit totals must balance and reject negative totals", () => {
+  const balanced = calculateBusinessFormula({
+    formulaId: "accounting.debit-credit-balance",
+    inputs: { totalDebits: "250.50", totalCredits: "250.50" }
+  });
+  assert.equal(balanced.outputs.balanceDifference, "0");
+  assert.equal(balanced.outputs.balanced, true);
+
+  const unbalanced = calculateBusinessFormula({
+    formulaId: "accounting.debit-credit-balance",
+    inputs: { totalDebits: "250.50", totalCredits: "249.50" }
+  });
+  assert.equal(unbalanced.outputs.balanceDifference, "1");
+  assert.equal(unbalanced.outputs.balanced, false);
+  assert.throws(() => calculateBusinessFormula({
+    formulaId: "accounting.debit-credit-balance",
+    inputs: { totalDebits: "-1", totalCredits: "0" }
+  }), { code: "NEGATIVE_DEBIT_CREDIT" });
+});
+
+test("balance sheet totals current and non-current accounts and allows accumulated losses", () => {
+  const result = calculateBusinessFormula({
+    formulaId: "accounting.balance-sheet",
+    inputs: {
+      currentAssets: "800", nonCurrentAssets: "1200",
+      currentLiabilities: "300", nonCurrentLiabilities: "500",
+      contributedCapital: "1500", retainedEarnings: "-300"
+    }
+  });
+  assert.equal(result.outputs.totalAssets, "2000.00");
+  assert.equal(result.outputs.totalLiabilities, "800.00");
+  assert.equal(result.outputs.totalEquity, "1200.00");
+  assert.equal(result.outputs.liabilitiesAndEquity, "2000.00");
+  assert.equal(result.outputs.balanceDifference, "0");
+  assert.equal(result.outputs.balanced, true);
+  assert.throws(() => calculateBusinessFormula({
+    formulaId: "accounting.balance-sheet",
+    inputs: {
+      currentAssets: "-1", nonCurrentAssets: "0",
+      currentLiabilities: "0", nonCurrentLiabilities: "0",
+      contributedCapital: "1", retainedEarnings: "0"
+    }
+  }), { code: "NEGATIVE_BALANCE_SHEET_TOTAL" });
+});
+
+test("accounting formulas are listed with accounting category and typed boolean outputs", () => {
+  const formulas = listBusinessFormulas().filter(item => item.category === "accounting");
+  assert.deepEqual(formulas.map(item => item.id).sort(), [
+    "accounting.accounting-equation",
+    "accounting.balance-sheet",
+    "accounting.debit-credit-balance"
+  ]);
+});
+
+test("accounting checks preserve negative equity and expose sub-cent imbalances", () => {
+  const negativeEquity = calculateBusinessFormula({
+    formulaId: "accounting.accounting-equation",
+    inputs: { assets: "80", liabilities: "100", equity: "-20" }
+  });
+  assert.equal(negativeEquity.outputs.balanced, true);
+  assert.equal(negativeEquity.outputs.balanceDifference, "0");
+
+  const smallDifference = calculateBusinessFormula({
+    formulaId: "accounting.debit-credit-balance",
+    inputs: { totalDebits: "100.004", totalCredits: "100" }
+  });
+  assert.equal(smallDifference.outputs.balanceDifference, "0.004");
+  assert.equal(smallDifference.outputs.balanced, false);
+});
