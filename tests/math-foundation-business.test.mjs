@@ -42,6 +42,15 @@ test("discount and tax calculations validate percentage boundaries and rounding"
   assert.throws(() => calculateBusinessFormula({ formulaId: "business.discount-price", inputs: { listPrice: "100", discountPercent: "101" } }), { code: "INVALID_DISCOUNT" });
 });
 
+test("requested precision is applied consistently to financial formula divisions", () => {
+  const low = calculateBusinessFormula({ formulaId: "business.price-from-markup", inputs: { cost: "1", markupPercent: "33.3333" }, precision: 2, currencyScale: 4 });
+  const high = calculateBusinessFormula({ formulaId: "business.price-from-markup", inputs: { cost: "1", markupPercent: "33.3333" }, precision: 6, currencyScale: 6 });
+  assert.equal(low.outputs.markupAmount, "0.3300");
+  assert.equal(high.outputs.markupAmount, "0.333333");
+  assert.equal(low.exact, false);
+  assert.equal(high.exact, true);
+});
+
 test("simple interest is deterministic and uses decimal arithmetic", () => {
   const result = calculateBusinessFormula({ formulaId: "finance.simple-interest", inputs: { principal: "1000", annualRatePercent: "12", timeYears: "2.5" } });
   assert.equal(result.outputs.interest, "300.00");
