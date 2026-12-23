@@ -52,6 +52,13 @@ test("Fair Value Gaps excludes equal boundaries and applies an absolute minimum 
   assert.equal(calculateFairValueGaps({ candles: bullish.slice(0, 3), minGap: "1" }).gaps.length, 1);
 });
 
+test("Fair Value Gaps does not count an exact boundary touch as mitigation", () => {
+  const data = [...bullish.slice(0, 3), { open: "11", high: "12", low: "11", close: "11.5" }];
+  const result = calculateFairValueGaps({ candles: data });
+  assert.equal(result.gaps[0].status, "active");
+  assert.equal(result.mitigations.length, 0);
+});
+
 test("Fair Value Gaps does not mitigate on the formation candle and reports active gaps", () => {
   const result = calculateFairValueGaps({ candles: bullish.slice(0, 3) });
   assert.equal(result.gaps[0].status, "active");
