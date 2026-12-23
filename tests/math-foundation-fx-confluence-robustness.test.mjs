@@ -79,3 +79,33 @@ test("rejects insufficient, sparse and oversized candle windows", () => {
     code: "INVALID_FX_ROBUSTNESS_CANDLES"
   });
 });
+
+test("final holdout can enter only at its first open from the final development close signal", () => {
+  const pattern = [
+    { open: "9", high: "10", low: "8", close: "9" },
+    { open: "10", high: "12", low: "9", close: "11" },
+    { open: "10", high: "11", low: "9", close: "9.5" },
+    { open: "10", high: "10.5", low: "9", close: "9.5" },
+    { open: "11", high: "13", low: "10", close: "12.5" }
+  ].map(item => Object.fromEntries(Object.entries(item).map(([key, value]) => [key, String(Number(value) + 20)])));
+  const development = [
+    ...Array.from({ length: 15 }, (_, i) => ({ open: "20", high: "20.5", low: "19.5", close: "20", timestamp: Date.UTC(2026, 1, 1) + i * 60_000 })),
+    ...pattern.map((item, i) => ({ ...item, timestamp: Date.UTC(2026, 1, 1) + (15 + i) * 60_000 }))
+  ];
+  const holdout = Array.from({ length: 8 }, (_, i) => ({
+    open: "32", high: "32.5", low: "31.5", close: "32",
+    timestamp: Date.UTC(2026, 1, 1) + (20 + i) * 60_000
+  }));
+  const result = evaluateFxConfluenceRobustness({
+    developmentCandles: development,
+    holdoutCandles: holdout,
+    selectedParameters: { stopLossDistance: "100", takeProfitDistance: "200", swingLeftBars: 1, swingRightBars: 1 },
+    baseOptions: { initialEquity: "10000", riskPercent: "1" },
+    minimumDevelopmentTrades: 1,
+    minimumHoldoutTrades: 1
+  });
+  assert.equal(result.finalHoldout.metrics.tradeCount, 1);
+  assert.equal(result.finalHoldout.trades[0].signalIndex, 19);
+  assert.equal(result.finalHoldout.trades[0].entryIndex, 20);
+  assert.equal(result.finalHoldout.trades[0].exitReason, "end-of-data");
+});
