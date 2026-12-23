@@ -9,7 +9,10 @@ test("Bollinger Bands calculate population deviation, bands and %B", () => {
   assert.equal(result.upper, "3.633");
   assert.equal(result.lower, "0.367");
   assert.equal(result.percentB, "0.8062");
-  assert.equal(result.volatilityState, "insufficient-baseline");\n  const zeroPrecision = calculateBollingerBands({ closes: ["1", "2", "3"], period: 3, precision: 0 });\n  assert.equal(zeroPrecision.upper, "4");\n  assert.equal(zeroPrecision.lower, "0");
+  assert.equal(result.volatilityState, "insufficient-baseline");
+  const zeroPrecision = calculateBollingerBands({ closes: ["1", "2", "3"], period: 3, precision: 0 });
+  assert.equal(zeroPrecision.upper, "4");
+  assert.equal(zeroPrecision.lower, "0");
 });
 
 test("Bollinger bands return immutable rolling series and identify a volatility squeeze", () => {
