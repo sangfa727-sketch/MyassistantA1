@@ -74,13 +74,16 @@ test("Market Structure rejects invalid windows, sparse candles, malformed OHLC a
 
 test("Market Structure classifies simultaneous opposing level breaks as ambiguous", () => {
   const candles = [
-    { open: "10", high: "12", low: "8", close: "10" },
-    { open: "10", high: "11", low: "9", close: "10" },
-    { open: "10", high: "13", low: "7", close: "10" },
-    { open: "10", high: "11", low: "9", close: "10" },
-    { open: "10", high: "12", low: "8", close: "10" },
-    { open: "10", high: "11", low: "9", close: "10" }
+    { open: "7", high: "9", low: "5", close: "7" },
+    { open: "8", high: "10", low: "6", close: "8" },
+    { open: "8", high: "9", low: "7", close: "8" },
+    { open: "13.5", high: "14", low: "13", close: "13.5" },
+    { open: "12.5", high: "13", low: "12", close: "12.5" },
+    { open: "14", high: "15", low: "13", close: "14" },
+    { open: "11", high: "14", low: "8", close: "11" }
   ];
   const result = calculateMarketStructure({ candles, swingLeftBars: 1, swingRightBars: 1 });
-  assert.equal(result.summary.ambiguousBreakCount, 0);
+  assert.equal(result.events[0].type, "AMBIGUOUS");
+  assert.equal(result.summary.ambiguousBreakCount, 1);
+  assert.equal(result.trend, "neutral");
 });
