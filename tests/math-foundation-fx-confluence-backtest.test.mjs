@@ -18,7 +18,7 @@ const base = {
 
 test("FX confluence backtest enters only at the candle after a completed signal", () => {
   const result = backtestFxConfluence(base);
-  assert.equal(result.version, "1.33.0");
+  assert.equal(result.version, "1.34.0");
   assert.ok(result.summary.tradeCount >= 1);
   assert.equal(result.trades[0].signalIndex, 4);
   assert.equal(result.trades[0].entryIndex, 5);
