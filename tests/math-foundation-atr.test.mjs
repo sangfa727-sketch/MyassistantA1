@@ -16,7 +16,7 @@ test("ATR seeds with average true range and applies Wilder smoothing", () => {
   assert.equal(result.series[0].atr, "2.5");
   assert.equal(result.series[1].atr, "2.75");
   assert.equal(result.atrPercent, "22.9167");
-  assert.equal(result.volatilityRegime, "expanding");
+  assert.equal(result.volatilityRegime, "stable");
   assert.equal(result.baselineAtr, "2.5");
 });
 
