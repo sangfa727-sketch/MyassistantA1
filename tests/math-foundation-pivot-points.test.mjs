@@ -6,7 +6,7 @@ const ohlc = { high: "110", low: "90", close: "100", open: "95" };
 
 test("Pivot Points exports all five conventional calculation methods", () => {
   assert.deepEqual(PIVOT_POINT_METHODS, ["classic", "fibonacci", "woodie", "camarilla", "demark"]);
-  assert.equal(MATH_FOUNDATION_VERSION, "1.29.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.30.0");
 });
 
 test("Classic pivots calculate central pivot and three support/resistance levels", () => {
