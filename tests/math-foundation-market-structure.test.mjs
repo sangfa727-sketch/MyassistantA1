@@ -21,7 +21,7 @@ test("Market Structure confirms delayed swings and classifies BOS then CHoCH", (
   assert.deepEqual(result.swingHighs.map(x => [x.index, x.confirmedAt, x.price]), [[2, 3, "12"]]);
   assert.deepEqual(result.events.map(x => [x.index, x.type, x.direction]), [[4, "BOS", "bearish"], [6, "CHoCH", "bullish"]]);
   assert.equal(result.trend, "bullish");
-  assert.deepEqual(result.summary, { swingHighCount: 1, swingLowCount: 2, bosCount: 1, chochCount: 1, ambiguousBreakCount: 0 });
+  assert.deepEqual(result.summary, { swingHighCount: 1, swingLowCount: 2, bosCount: 1, chochCount: 1 });
 });
 
 test("Market Structure does not use an unconfirmed pivot or its confirmation candle as a break", () => {
