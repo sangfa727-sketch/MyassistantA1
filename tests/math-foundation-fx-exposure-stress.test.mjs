@@ -97,8 +97,8 @@ test("FX exposure stress rejects unknown and duplicate shock currencies", () => 
   assert.throws(() => analyzeFxExposureStress({ ...base, scenarios: [{ id: "s", shocks: [{ currency: "EUR", shockPercent: "1" }, { currency: "EUR", shockPercent: "2" }] }] }), { code: "DUPLICATE_FX_STRESS_SHOCK" });
 });
 
-test("Math Foundation version advances for FX exposure stress", () => {
-  assert.equal(MATH_FOUNDATION_VERSION, "1.17.0");
+test("Math Foundation version advances for FX margin stress", () => {
+  assert.equal(MATH_FOUNDATION_VERSION, "1.18.0");
 });
 
 test("FX exposure stress selects the true worst scenario before output rounding", () => {
