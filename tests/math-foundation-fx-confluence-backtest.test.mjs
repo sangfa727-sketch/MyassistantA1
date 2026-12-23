@@ -24,6 +24,9 @@ test("FX confluence backtest enters only at the candle after a completed signal"
   assert.equal(result.trades[0].entryIndex, 5);
   assert.equal(result.trades[0].exitReason, "end-of-data");
   assert.equal(result.summary.initialEquity, 10000);
+  assert.equal(result.assumptions.drawdown.includes("intratrade floating drawdown is not included"), true);
+  assert.ok(Object.hasOwn(result.summary, "grossProfitFactor"));
+  assert.ok(Object.hasOwn(result.summary, "netProfitFactor"));
   assert.ok(Object.isFrozen(result));
   assert.ok(Object.isFrozen(result.trades));
 });
