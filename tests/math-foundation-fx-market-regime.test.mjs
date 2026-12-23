@@ -6,7 +6,7 @@ function series(count, mode = "flat") {
   return Array.from({ length: count }, (_, i) => {
     const center = mode === "up" ? 100 + i * 0.8 : mode === "down" ? 200 - i * 0.8 : 100;
     const spread = mode === "volatile" && i > count - 5 ? 4 : 0.5;
-    return { open: String(center - 0.1), high: String(center + spread), low: String(center - spread), close: String(center + 0.1), timestamp: Date.UTC(2026, 0, 1) + i * 60_000 };
+    return { high: String(center + spread), low: String(center - spread), close: String(center + 0.1), timestamp: Date.UTC(2026, 0, 1) + i * 60_000 };
   });
 }
 
