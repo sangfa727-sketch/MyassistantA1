@@ -14,8 +14,8 @@ const candles = [
 
 test("Liquidity Sweeps detects buy-side wick sweep and bearish rejection", () => {
   const result = calculateLiquiditySweeps({ candles, swingLeftBars: 1, swingRightBars: 1 });
-  assert.equal(MATH_FOUNDATION_VERSION, "1.29.0");
-  assert.equal(result.version, "1.29.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.30.0");
+  assert.equal(result.version, "1.30.0");
   assert.equal(result.indicator, "Liquidity Sweep Analysis");
   assert.deepEqual(result.events.map(event => [event.index, event.liquiditySide, event.direction, event.level, event.extreme, event.close]), [
     [4, "buy-side", "bearish", "12", "13", "11"]
