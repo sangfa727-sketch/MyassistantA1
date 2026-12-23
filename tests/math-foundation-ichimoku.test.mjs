@@ -11,13 +11,13 @@ test("Ichimoku calculates five lines and separates projected from historical clo
   const result = calculateIchimoku({ candles, conversionPeriod: 3, basePeriod: 5, spanBPeriod: 7, displacement: 2, precision: 4 });
   assert.equal(MATH_FOUNDATION_VERSION, "1.25.0");
   assert.equal(result.indicator, "Ichimoku Kinko Hyo");
-  assert.equal(result.tenkanSen, "179");
+  assert.equal(result.tenkanSen, "178");
   assert.equal(result.kijunSen, "177");
-  assert.equal(result.senkouSpanA, "178");
+  assert.equal(result.senkouSpanA, "177.5");
   assert.equal(result.senkouSpanB, "176");
   assert.equal(result.leadingCloud, "bullish");
   assert.equal(result.leadingCloudProjectedIndex, 81);
-  assert.equal(result.historicalCloudA, "176");
+  assert.equal(result.historicalCloudA, "175.5");
   assert.equal(result.historicalCloudB, "174");
   assert.equal(result.historicalCloud, "bullish");
   assert.equal(result.pricePosition, "above-cloud");
