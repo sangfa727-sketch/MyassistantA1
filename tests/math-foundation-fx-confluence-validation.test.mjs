@@ -17,8 +17,8 @@ const candles = [
   { open: "13.1", high: "13.4", low: "12.9", close: "13.2" },
   { open: "13.2", high: "13.5", low: "13", close: "13.3" },
   ...Array.from({ length: 10 }, (_, i) => {
-    const p = 13.3 + i * 0.1;
-    return { open: String(p), high: String(p + 0.2), low: String(p - 0.1), close: String(p + 0.1) };
+    const p = (133 + i) / 10;
+    return { open: p.toFixed(1), high: (p + 0.2).toFixed(1), low: (p - 0.1).toFixed(1), close: (p + 0.1).toFixed(1) };
   })
 ];
 const base = {
