@@ -20,7 +20,7 @@ const bearish = [
 
 test("Fair Value Gaps detects bullish three-candle imbalance and tracks partial/full mitigation", () => {
   const result = calculateFairValueGaps({ candles: bullish });
-  assert.equal(MATH_FOUNDATION_VERSION, "1.35.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.36.0");
   assert.equal(result.version, "1.30.0");
   assert.equal(result.indicator, "Fair Value Gap Analysis");
   assert.deepEqual(result.gaps.map(gap => [gap.index, gap.direction, gap.lower, gap.upper, gap.size, gap.status]), [
