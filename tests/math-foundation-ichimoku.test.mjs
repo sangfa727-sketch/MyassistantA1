@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateIchimoku, MATH_FOUNDATION_VERSION } from "../lib/math-foundation/index.mjs";
 
-// Leading spans are calculated at the source candle; historical cloud alignment is tested separately below.\nconst candles = Array.from({ length: 80 }, (_, i) => {
+// Leading spans are calculated at the source candle; historical cloud alignment is tested separately below.
+const candles = Array.from({ length: 80 }, (_, i) => {
   const center = 100 + i;
   return { high: String(center + 5), low: String(center - 5), close: String(center + 2), timestamp: i + 1 };
 });
