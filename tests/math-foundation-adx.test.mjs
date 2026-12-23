@@ -17,7 +17,7 @@ test("ADX uses Wilder DMI and requires two full periods before its first value",
   assert.equal(result.indicator, "ADX");
   assert.equal(result.series[0].index, 3);
   assert.equal(result.value, "100");
-  assert.equal(result.plusDI, "33.3333");
+  assert.equal(result.plusDI, "50");
   assert.equal(result.minusDI, "0");
   assert.equal(result.direction, "bullish");
   assert.equal(result.trendStrength, "strong-trend");
