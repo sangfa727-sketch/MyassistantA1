@@ -25,8 +25,8 @@ test("Supertrend calculates Wilder ATR and recursive bands", () => {
 test("Supertrend starts bearish when the seed close is below its midpoint", () => {
   const result = calculateSupertrend({
     candles: [
-      { high: "12", low: "8", close: "9" },
-      { high: "11", low: "7", close: "8" }
+      { high: "12", low: "8", close: "11" },
+      { high: "7", low: "3", close: "4" }
     ],
     period: 1,
     multiplier: "1"
