@@ -33,7 +33,7 @@ const base = {
 
 test("FX confluence walk-forward selects parameters in-sample before untouched OOS evaluation", () => {
   const result = validateFxConfluenceWalkForward(base);
-  assert.equal(result.version, "1.34.0");
+  assert.equal(result.version, "1.35.0");
   assert.equal(result.method, "anchored-or-rolling-in-sample-selection-then-next-window-oos-evaluation");
   assert.ok(result.folds.length >= 1);
   assert.equal(result.folds[0].trainEnd + 1, result.folds[0].testStart);
