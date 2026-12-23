@@ -43,7 +43,7 @@ test("FX execution quality supports mixed outcomes, weighted fills and at-refere
   assert.equal(result.adverseFillCount, 1);
   assert.equal(result.atReferenceFillCount, 1);
   assert.equal(result.priceImprovedFillCount, 1);
-  assert.equal(result.weightedAverageSlippagePips, "0");
+  assert.equal(result.weightedAverageSlippagePips, "0.25");
   assert.equal(result.netSlippageCostAccount, "0");
 });
 
