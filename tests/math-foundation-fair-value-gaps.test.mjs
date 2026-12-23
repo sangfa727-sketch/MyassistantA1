@@ -14,7 +14,7 @@ const bearish = [
   { open: "11", high: "12", low: "10", close: "11" },
   { open: "10", high: "11", low: "9", close: "10" },
   { open: "9", high: "9.5", low: "8", close: "8.5" },
-  { open: "9", high: "9.25", low: "8.5", close: "9" },
+  { open: "9", high: "9.75", low: "8.5", close: "9.5" },
   { open: "10", high: "10.5", low: "9", close: "10" }
 ];
 
