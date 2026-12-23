@@ -9,7 +9,7 @@ test("Bollinger Bands calculate population deviation, bands and %B", () => {
   assert.equal(result.upper, "3.633");
   assert.equal(result.lower, "0.367");
   assert.equal(result.percentB, "0.8062");
-  assert.equal(result.volatilityState, "insufficient-baseline");
+  assert.equal(result.volatilityState, "insufficient-baseline");\n  const zeroPrecision = calculateBollingerBands({ closes: ["1", "2", "3"], period: 3, precision: 0 });\n  assert.equal(zeroPrecision.upper, "4");\n  assert.equal(zeroPrecision.lower, "0");
 });
 
 test("Bollinger bands return immutable rolling series and identify a volatility squeeze", () => {
@@ -28,7 +28,7 @@ test("Bollinger bands handle constant and negative-price series without division
   assert.equal(flat.lower, "5");
   const negative = calculateBollingerBands({ closes: ["-3", "-2", "-1"], period: 3 });
   assert.equal(negative.middle, "-2");
-  assert.equal(negative.bandwidthPercent, "163.29931618");
+  assert.equal(negative.bandwidthPercent, "163.29931619");
 });
 
 test("Bollinger bands reject malformed, sparse, overlong and unsafe-precision input", () => {
