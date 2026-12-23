@@ -97,3 +97,8 @@ test("FX margin stress rejects sparse position, scenario and loss arrays", () =>
   sparseLosses[1] = input.scenarios[0].positionLosses[1];
   assert.throws(() => analyzeFxMarginStress({ ...input, scenarios: [{ id: "sparse", positionLosses: sparseLosses }] }), { code: "SPARSE_FX_MARGIN_STRESS_ARRAY" });
 });
+
+test("FX margin stress rejects null and non-plain top-level input", () => {
+  assert.throws(() => analyzeFxMarginStress(null), { code: "INVALID_FX_MARGIN_STRESS_INPUT" });
+  assert.throws(() => analyzeFxMarginStress([]), { code: "INVALID_FX_MARGIN_STRESS_INPUT" });
+});
