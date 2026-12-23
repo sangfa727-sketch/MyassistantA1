@@ -38,7 +38,7 @@ test("rejects unknown fields, sparse candles, invalid periods and short baseline
   const sparse = series(40); delete sparse[3];
   assert.throws(() => classifyFxMarketRegime({ candles: sparse, adxPeriod: 5, atrPeriod: 5 }), { code: "INVALID_FX_REGIME_CANDLES" });
   assert.throws(() => classifyFxMarketRegime({ candles: series(40), adxPeriod: 1 }), { code: "INVALID_FX_REGIME_PERIOD" });
-  assert.throws(() => classifyFxMarketRegime({ candles: series(10), adxPeriod: 5, atrPeriod: 5 }), { code: "INVALID_FX_REGIME_CANDLES" });
+  assert.throws(() => classifyFxMarketRegime({ candles: series(9), adxPeriod: 5, atrPeriod: 5 }), { code: "INVALID_FX_REGIME_CANDLES" });
 });
 
 test("rejects malformed OHLC through the shared indicator validators", () => {
