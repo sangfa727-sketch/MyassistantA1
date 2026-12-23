@@ -102,3 +102,13 @@ test("FX margin stress rejects null and non-plain top-level input", () => {
   assert.throws(() => analyzeFxMarginStress(null), { code: "INVALID_FX_MARGIN_STRESS_INPUT" });
   assert.throws(() => analyzeFxMarginStress([]), { code: "INVALID_FX_MARGIN_STRESS_INPUT" });
 });
+
+
+test("margin level precision applies after percentage scaling", () => {
+  const result = analyzeFxMarginStress({
+    accountCurrency: "USD", equity: "123.456", positions: [{ id: "p1", marginRequiredAccount: "100" }],
+    stopOutLevelPercent: "0", precision: 2,
+    scenarios: [{ id: "precision", positionLosses: [{ positionId: "p1", lossAccount: "0" }] }]
+  });
+  assert.equal(result.scenarios[0].marginLevelPercent, "123.46");
+});
