@@ -76,6 +76,13 @@ test("rejects overlapping OOS steps, invalid modes, sparse candles and unknown f
   assert.throws(() => validateFxConfluenceWalkForward({ ...base, candles: sparse }), { code: "INVALID_FX_VALIDATION_CANDLES" });
 });
 
+test("rejects validation workloads that exceed the bounded compute budget", () => {
+  const longSeries = Array.from({ length: 5000 }, () => ({ open: "1", high: "1", low: "1", close: "1" }));
+  assert.throws(() => validateFxConfluenceWalkForward({
+    ...base, candles: longSeries, initialTrainingCandles: 10, testCandles: 2, stepCandles: 2
+  }), { code: "FX_VALIDATION_WORK_BUDGET_EXCEEDED" });
+});
+
 test("rejects duplicate candidate ids and candidate grids outside supported bounds", () => {
   assert.throws(() => validateFxConfluenceWalkForward({ ...base, candidates: [{ id: "same" }, { id: "same" }] }), { code: "DUPLICATE_FX_VALIDATION_CANDIDATE_ID" });
   assert.throws(() => validateFxConfluenceWalkForward({ ...base, candidates: [{}, { unknown: true }] }), { code: "UNEXPECTED_FX_VALIDATION_CANDIDATE_FIELD" });
