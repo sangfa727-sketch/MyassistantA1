@@ -84,3 +84,14 @@ test("Market Structure ignores wick-only breaches and uses close confirmation", 
   assert.equal(result.events.length, 0);
   assert.equal(result.trend, "neutral");
 });
+
+test("Market Structure applies requested precision only to displayed output", () => {
+  const candles = sample.map(candle => ({ ...candle }));
+  candles[1].low = "7.4";
+  candles[4].low = "6.4";
+  const result = calculateMarketStructure({ candles, swingLeftBars: 1, swingRightBars: 1, precision: 0 });
+  assert.equal(result.precision, 0);
+  assert.equal(result.swingLows[0].price, "7");
+  assert.equal(result.events[0].level, "7");
+  assert.equal(result.events[0].close, "7");
+});
