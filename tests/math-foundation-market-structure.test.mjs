@@ -26,10 +26,10 @@ test("Market Structure confirms delayed swings and classifies BOS then CHoCH", (
 
 test("Market Structure does not use an unconfirmed pivot or its confirmation candle as a break", () => {
   const candles = [
-    { high: "10", low: "8", close: "9" },
-    { high: "12", low: "9", close: "11" },
-    { high: "11", low: "8", close: "10" },
-    { high: "13", low: "9", close: "12" }
+    { open: "9", high: "10", low: "8", close: "9" },
+    { open: "10", high: "12", low: "9", close: "11" },
+    { open: "10", high: "11", low: "8", close: "10" },
+    { open: "11", high: "13", low: "9", close: "12" }
   ];
   const result = calculateMarketStructure({ candles, swingLeftBars: 1, swingRightBars: 1 });
   assert.equal(result.swingHighs[0].index, 1);
@@ -38,7 +38,7 @@ test("Market Structure does not use an unconfirmed pivot or its confirmation can
 });
 
 test("Market Structure uses configurable windows and ignores tied swing plateaus", () => {
-  const flat = Array.from({ length: 7 }, () => ({ high: "10", low: "8", close: "9" }));
+  const flat = Array.from({ length: 7 }, () => ({ open: "9", high: "10", low: "8", close: "9" }));
   const result = calculateMarketStructure({ candles: flat, swingLeftBars: 2, swingRightBars: 2 });
   assert.equal(result.swingHighs.length, 0);
   assert.equal(result.swingLows.length, 0);
@@ -72,18 +72,15 @@ test("Market Structure rejects invalid windows, sparse candles, malformed OHLC a
   assert.throws(() => calculateMarketStructure({ candles: [new Date(), ...sample.slice(1)], swingLeftBars: 1, swingRightBars: 1 }), { code: "INVALID_MARKET_STRUCTURE_INPUT" });
 });
 
-test("Market Structure classifies simultaneous opposing level breaks as ambiguous", () => {
+test("Market Structure ignores wick-only breaches and uses close confirmation", () => {
   const candles = [
-    { open: "7", high: "9", low: "5", close: "7" },
-    { open: "8", high: "10", low: "6", close: "8" },
-    { open: "8", high: "9", low: "7", close: "8" },
-    { open: "13.5", high: "14", low: "13", close: "13.5" },
-    { open: "12.5", high: "13", low: "12", close: "12.5" },
-    { open: "14", high: "15", low: "13", close: "14" },
-    { open: "11", high: "14", low: "8", close: "11" }
+    { open: "9", high: "10", low: "8", close: "9" },
+    { open: "9", high: "12", low: "8", close: "9" },
+    { open: "9", high: "10", low: "8", close: "9" },
+    { open: "9", high: "11", low: "7", close: "9" },
+    { open: "9", high: "10", low: "8", close: "9" }
   ];
   const result = calculateMarketStructure({ candles, swingLeftBars: 1, swingRightBars: 1 });
-  assert.equal(result.events[0].type, "AMBIGUOUS");
-  assert.equal(result.summary.ambiguousBreakCount, 1);
+  assert.equal(result.events.length, 0);
   assert.equal(result.trend, "neutral");
 });
