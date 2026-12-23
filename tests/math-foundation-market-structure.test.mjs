@@ -14,7 +14,7 @@ const sample = [
 
 test("Market Structure confirms delayed swings and classifies BOS then CHoCH", () => {
   const result = calculateMarketStructure({ candles: sample, swingLeftBars: 1, swingRightBars: 1 });
-  assert.equal(MATH_FOUNDATION_VERSION, "1.30.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.31.0");
   assert.equal(result.version, "1.29.0");
   assert.equal(result.indicator, "Market Structure");
   assert.deepEqual(result.swingLows.map(x => [x.index, x.confirmedAt, x.price]), [[1, 2, "7"], [4, 5, "6"]]);
