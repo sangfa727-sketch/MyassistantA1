@@ -40,5 +40,7 @@ test("Bollinger bands reject malformed, sparse, overlong and unsafe-precision in
   assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, extra: true }), { code: "UNEXPECTED_BOLLINGER_FIELD" });
   assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, precision: 13 }), { code: "INVALID_PRECISION" });
   assert.throws(() => calculateBollingerBands({ closes: ["1.1234567890123", "2", "3"], period: 3 }), { code: "INVALID_BOLLINGER_PRICE_SCALE" });
-  assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, multiplier: "0" }), { code: "INVALID_BOLLINGER_MULTIPLIER" });\n  assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, multiplier: "1.0000001" }), { code: "INVALID_BOLLINGER_OPTION_SCALE" });\n  assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, squeezeThreshold: "0.8000001" }), { code: "INVALID_BOLLINGER_OPTION_SCALE" });
+  assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, multiplier: "0" }), { code: "INVALID_BOLLINGER_MULTIPLIER" });
+  assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, multiplier: "1.0000001" }), { code: "INVALID_BOLLINGER_OPTION_SCALE" });
+  assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, squeezeThreshold: "0.8000001" }), { code: "INVALID_BOLLINGER_OPTION_SCALE" });
 });
