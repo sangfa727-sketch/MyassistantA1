@@ -54,9 +54,10 @@ test("Liquidity Sweeps waits until after pivot confirmation and ignores close br
 });
 
 test("Liquidity Sweeps emits at most one event per active level", () => {
-  const data = [...candles, { open: "10", high: "14", low: "9", close: "11" }];
+  const data = [...candles.slice(0, 5), { open: "10", high: "14", low: "9", close: "11" }, { open: "10", high: "15", low: "9", close: "11" }];
   const result = calculateLiquiditySweeps({ candles: data, swingLeftBars: 1, swingRightBars: 1 });
   assert.equal(result.events.filter(event => event.liquiditySide === "buy-side").length, 1);
+  assert.equal(result.events[0].swingIndex, 1);
 });
 
 test("Liquidity Sweeps can report both sides swept on one outside candle", () => {
