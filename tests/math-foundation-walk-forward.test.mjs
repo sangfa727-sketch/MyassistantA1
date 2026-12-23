@@ -27,7 +27,7 @@ test("walk-forward is deterministic and does not mutate input", () => {
 });
 
 test("walk-forward rejects invalid fold counts, sparse data, and unknown fields", () => {
-  assert.throws(() => evaluateWalkForwardStrategy({ folds: [sample.folds[0]] }), { code: "INVALID_WALK_FORWARD_FOLDS" });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: [sample.folds[0]] }), { code: "INVALID_WALK_FORWARD_FOLDS" });\n  const sparseFolds = [sample.folds[0], , sample.folds[1]];\n  assert.throws(() => evaluateWalkForwardStrategy({ folds: sparseFolds }), { code: "INVALID_WALK_FORWARD_FOLDS" });
   assert.throws(() => evaluateWalkForwardStrategy({ ...sample, unexpected: true }), { code: "UNEXPECTED_WALK_FORWARD_FIELD" });
   const sparse = [1, , 2];
   assert.throws(() => evaluateWalkForwardStrategy({ folds: [{ inSampleReturnsR: [1], outOfSampleReturnsR: sparse }, sample.folds[1]] }), { code: "INVALID_WALK_FORWARD_SERIES" });
