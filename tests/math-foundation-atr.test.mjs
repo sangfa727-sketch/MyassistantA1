@@ -82,3 +82,17 @@ test("ATR output is deterministic and immutable", () => {
   assert.equal(Object.isFrozen(first.series), true);
   assert.equal(Object.isFrozen(first.series[0]), true);
 });
+
+test("ATR regime threshold comparison does not use a rounded display ratio", () => {
+  const result = calculateATR({
+    candles: [
+      { high: "10", low: "6", close: "9" },
+      { high: "10.799", low: "6", close: "9" }
+    ],
+    period: 1,
+    precision: 0,
+    expansionThreshold: "1.2"
+  });
+  assert.equal(result.expansionRatio, "1");
+  assert.equal(result.volatilityRegime, "stable");
+});
