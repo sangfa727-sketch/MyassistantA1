@@ -6,6 +6,8 @@ import { MATH_FOUNDATION_VERSION } from "../lib/math-foundation/index.mjs";
 const base = {
   accountId: "acct-01",
   expectedAccountId: "acct-01",
+  accountCurrency: "USD",
+  riskAmountsCurrency: "USD",
   snapshotCapturedAtMs: 100000,
   nowMs: 102000,
   maxSnapshotAgeMs: 5000,
@@ -92,7 +94,9 @@ test("uses exact decimal aggregation and does not mutate input", () => {
 });
 
 test("rejects malformed, unsafe and incomplete inputs", () => {
-  assert.throws(() => evaluateFxRiskAdmission({ ...base, extra: true }), { code: "UNEXPECTED_FX_RISK_ADMISSION_FIELD" });\n  const missingCurrency = { ...base }; delete missingCurrency.accountCurrency;\n  assert.throws(() => evaluateFxRiskAdmission(missingCurrency), { code: "MISSING_FX_RISK_ADMISSION_FIELD" });
+  assert.throws(() => evaluateFxRiskAdmission({ ...base, extra: true }), { code: "UNEXPECTED_FX_RISK_ADMISSION_FIELD" });
+  const missingCurrency = { ...base }; delete missingCurrency.accountCurrency;
+  assert.throws(() => evaluateFxRiskAdmission(missingCurrency), { code: "MISSING_FX_RISK_ADMISSION_FIELD" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, proposedRiskAmount: "0" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, maxAggregateRiskAmount: "0" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, reservedRiskAmount: "-1" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
