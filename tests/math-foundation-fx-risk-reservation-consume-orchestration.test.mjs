@@ -123,7 +123,7 @@ test("rejects payload changes that would exceed or alter the approved reservatio
   await assert.rejects(runFxRiskReservationConsumeCommand(input), {
     code: "FX_RESERVATION_CONSUME_PAYLOAD_MISMATCH"
   });
-  assert.deepEqual(events, []);
+  assert.deepEqual(events, ["begin", "lookup-idempotency", "load-reservation", "rollback"]);
 });
 
 test("rejects stale reservation versions before creating a paper position", async () => {
