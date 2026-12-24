@@ -24,7 +24,7 @@ function mockPool(handler) {
   const calls = [];
   const client = {
     async query(sql, values) {
-      calls.push({ sql: String(sql).replace(/\\s+/g, " ").trim(), values });
+      calls.push({ sql: String(sql).replace(/\s+/g, " ").trim(), values });
       const handled = handler?.(sql, values, calls);
       if (handled !== undefined) return handled;
       const statement = String(sql);
@@ -55,8 +55,8 @@ test("opens a serializable transaction, sets trusted scope, locks one account an
   });
   assert.deepEqual(result, { accepted: true });
   assert.match(mock.calls[0].sql, /^BEGIN ISOLATION LEVEL SERIALIZABLE$/);
-  assert.match(mock.calls[4].sql, /set_config\\('app\\.tenant_id'/);
-  assert.match(mock.calls[5].sql, /INSERT INTO public\\.fx_account_risk_state/);
+  assert.match(mock.calls[4].sql, /set_config\('app\.tenant_id'/);
+  assert.match(mock.calls[5].sql, /INSERT INTO public\.fx_account_risk_state/);
   assert.match(mock.calls[6].sql, /FOR UPDATE$/);
   assert.equal(mock.calls[7].sql, "COMMIT");
   assert.equal(mock.calls[8].sql, "RELEASE");
