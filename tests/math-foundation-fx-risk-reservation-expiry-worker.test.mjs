@@ -77,7 +77,7 @@ test("returns digest conflict without loading or updating reservations", async (
 });
 
 test("empty batches are successful no-ops and still persist idempotency", async () => {
-  const { input, events } = setup({ loadExpiredReservations: async () => ({ nowMs: 5000, reservations: [] }) });
+  const { input, events } = setup({ loadExpiredReservations: async () => { events.push("load-expired"); return { nowMs: 5000, reservations: [] }; } });
   const result = await runFxRiskReservationExpiryWorker(input);
   assert.equal(result.expiredCount, 0);
   assert.deepEqual(events, ["begin", "lookup-idempotency", "load-expired", "persist-idempotency", "commit"]);
@@ -90,7 +90,7 @@ test("stale conditional updates abort the entire batch for adapter rollback", as
 });
 
 test("rejects duplicate IDs, cross-account records and malformed trusted snapshots", async () => {
-  const duplicate = setup({ loadExpiredReservations: async () => ({ nowMs: 5000, reservations: [active("same"), active("same")] }) });
+  const duplicate = setup({ loadExpiredReservations: async () => ({ nowMs: 5000, reservations: [active("same"), active("same")] }), updateReservation: async () => true });
   await assert.rejects(runFxRiskReservationExpiryWorker(duplicate.input), { code: "INVALID_FX_RESERVATION_EXPIRY_WORKER_RESERVATION" });
   const cross = setup({ loadExpiredReservations: async () => ({ nowMs: 5000, reservations: [{ ...active("res-x"), accountId: "acct-02" }] }) });
   await assert.rejects(runFxRiskReservationExpiryWorker(cross.input), { code: "FX_RESERVATION_ACCOUNT_SCOPE_MISMATCH" });
