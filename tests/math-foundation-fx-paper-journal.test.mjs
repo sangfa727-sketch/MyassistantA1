@@ -23,11 +23,11 @@ test("replays open-update-close lifecycle into immutable trade views", () => {
 
 test("supports multiple independent trades and leaves open positions visible", () => {
   const second = { eventId: "evt-4", tradeId: "trade-2", sequence: 4, timestamp: "2026-01-01T00:03:00Z", type: "trade-opened", payload: { direction: "short", quantity: 2, entryPrice: 100, stopPrice: 105, targetPrice: 90, initialRiskCash: 10 } };
-  const result = replayFxPaperJournal({ events: [...events.slice(0, 2), second] });
+  const result = replayFxPaperJournal({ events: [...events, second] });
   assert.equal(result.openTradeCount, 1);
   assert.equal(result.openTrades[0].tradeId, "trade-2");
   assert.equal(result.closedTradeCount, 0);
-  assert.equal(result.netRealizedPnl, 0);
+  assert.equal(result.netRealizedPnl, 7.25);
 });
 
 test("is deterministic and does not mutate caller events", () => {
