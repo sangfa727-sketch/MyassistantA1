@@ -31,6 +31,15 @@ test("allows admission when trusted scope, freshness, upstream gate and capacity
   assert.ok(Object.isFrozen(result) && Object.isFrozen(result.checks));
 });
 
+test("denies mismatched risk currency and rejects malformed currency codes", () => {
+  const mismatch = evaluateFxRiskAdmission({ ...base, riskAmountsCurrency: "EUR" });
+  assert.equal(mismatch.decision, "deny");
+  assert.equal(mismatch.allowNewTrade, false);
+  assert.equal(mismatch.checks.find(check => check.key === "currency-consistency").state, "blocked");
+  assert.throws(() => evaluateFxRiskAdmission({ ...base, accountCurrency: "usd" }), { code: "INVALID_FX_RISK_ADMISSION_CURRENCY" });
+  assert.throws(() => evaluateFxRiskAdmission({ ...base, riskAmountsCurrency: "US" }), { code: "INVALID_FX_RISK_ADMISSION_CURRENCY" });
+});
+
 test("denies cross-account snapshots", () => {
   const result = evaluateFxRiskAdmission({ ...base, accountId: "acct-02" });
   assert.equal(result.decision, "deny");
@@ -83,7 +92,7 @@ test("uses exact decimal aggregation and does not mutate input", () => {
 });
 
 test("rejects malformed, unsafe and incomplete inputs", () => {
-  assert.throws(() => evaluateFxRiskAdmission({ ...base, extra: true }), { code: "UNEXPECTED_FX_RISK_ADMISSION_FIELD" });
+  assert.throws(() => evaluateFxRiskAdmission({ ...base, extra: true }), { code: "UNEXPECTED_FX_RISK_ADMISSION_FIELD" });\n  const missingCurrency = { ...base }; delete missingCurrency.accountCurrency;\n  assert.throws(() => evaluateFxRiskAdmission(missingCurrency), { code: "MISSING_FX_RISK_ADMISSION_FIELD" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, proposedRiskAmount: "0" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, maxAggregateRiskAmount: "0" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, reservedRiskAmount: "-1" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
