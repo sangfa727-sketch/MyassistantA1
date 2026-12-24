@@ -10,7 +10,7 @@ const events = [
 
 test("replays open-update-close lifecycle into immutable trade views", () => {
   const result = replayFxPaperJournal({ events });
-  assert.equal(result.version, "1.40.0");
+  assert.equal(result.version, "1.41.0");
   assert.equal(result.eventCount, 3);
   assert.equal(result.tradeCount, 1);
   assert.equal(result.openTradeCount, 0);
