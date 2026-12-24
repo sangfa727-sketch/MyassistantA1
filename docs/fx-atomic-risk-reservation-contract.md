@@ -174,3 +174,19 @@ The coordinator validates the command identity and operation, freezes the transa
 **Guarantee boundary:** this module does not open a database connection, create a transaction, acquire a lock, enforce a unique constraint, commit, roll back, or prove isolation. The adapter must guarantee tenant/account isolation, account-scoped serialization, atomic commit/rollback, and safe retry semantics. The application callback must perform every read/write through the supplied transaction handle and must not perform external side effects because the adapter may retry it. Do not report a reservation or paper-position operation as committed until the adapter resolves successfully after commit.
 
 The conformance tests use a deterministic adapter stub to verify callback placement, error propagation, stable retry identity, and input validation. They are **contract tests only**, not evidence of database concurrency safety. Actual concurrent admission/consume/expiry tests remain blocked until a database provider is selected and an adapter is implemented.
+
+
+## 12. Reserve-command orchestration implementation (Math Foundation v1.47.0)
+
+The provider-neutral `runFxRiskReservationAdmissionCommand()` composes the reserve path inside the transaction boundary:
+
+1. Look up the tenant/account/operation/idempotency-key record.
+2. Replay the original result or return a conflict without running expiry or admission when a record already exists.
+3. Expire active reservations using trusted server/database time supplied through the adapter callback.
+4. Load one trusted capacity/admission input snapshot and run the existing pure reservation-admission composition.
+5. On allow, create the active reservation; on deny, do not create a reservation.
+6. Persist the original outcome under the scoped idempotency identity before the adapter commits.
+
+All callbacks receive the adapter transaction handle and must use only that handle for persistence reads/writes. Callback errors propagate so the adapter can roll back. The adapter remains responsible for scoped uniqueness, account serialization, snapshot consistency, server time, commit/rollback, and retry safety.
+
+**Guarantee boundary:** this coordinator does not implement expiry SQL, a database transaction, locking, unique constraints, persistence, or cross-process concurrency. The tests use an adapter stub and establish orchestration order/short-circuit behavior only. They do not establish database atomicity or production readiness. The current increment implements the reserve command only; consume-to-paper-position, release, and expiry worker orchestration remain separate follow-up work.
