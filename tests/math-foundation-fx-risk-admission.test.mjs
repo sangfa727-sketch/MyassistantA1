@@ -85,6 +85,7 @@ test("uses exact decimal aggregation and does not mutate input", () => {
 test("rejects malformed, unsafe and incomplete inputs", () => {
   assert.throws(() => evaluateFxRiskAdmission({ ...base, extra: true }), { code: "UNEXPECTED_FX_RISK_ADMISSION_FIELD" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, proposedRiskAmount: "0" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
+  assert.throws(() => evaluateFxRiskAdmission({ ...base, maxAggregateRiskAmount: "0" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, reservedRiskAmount: "-1" }), { code: "INVALID_FX_RISK_ADMISSION_AMOUNT" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, nowMs: 1.5 }), { code: "INVALID_FX_RISK_ADMISSION_TIME" });
   assert.throws(() => evaluateFxRiskAdmission({ ...base, openPositions: -1 }), { code: "INVALID_FX_RISK_ADMISSION_COUNT" });
