@@ -7,7 +7,15 @@ function mockPool(handler) {
   const client = {
     async query(sql, values) {
       calls.push({ sql: String(sql).replace(/\s+/g, " ").trim(), values });
-      return handler ? handler(sql, values, calls) : { rows: [] };
+      const handled = handler?.(sql, values, calls);
+      if (handled !== undefined) return handled;
+      const statement = String(sql);
+      if (statement.includes("FROM pg_roles")) return { rows: [{ rolsuper: false, rolbypassrls: false }] };
+      if (statement.includes("FROM pg_class")) return { rows: [
+        "fx_account_risk_state", "fx_risk_reservations", "fx_paper_positions",
+        "fx_reservation_idempotency", "fx_reservation_audit"
+      ].map(table_name => ({ table_name, relrowsecurity: true, relforcerowsecurity: true, policy_count: 1 })) };
+      return { rows: [] };
     },
     release() { calls.push({ sql: "RELEASE" }); }
   };
@@ -29,11 +37,11 @@ test("opens a serializable transaction, sets trusted scope, locks one account an
   });
   assert.deepEqual(result, { accepted: true });
   assert.match(mock.calls[0].sql, /^BEGIN ISOLATION LEVEL SERIALIZABLE$/);
-  assert.match(mock.calls[1].sql, /set_config\('app\.tenant_id'/);
-  assert.match(mock.calls[2].sql, /INSERT INTO public\.fx_account_risk_state/);
-  assert.match(mock.calls[3].sql, /FOR UPDATE$/);
-  assert.equal(mock.calls[4].sql, "COMMIT");
-  assert.equal(mock.calls[5].sql, "RELEASE");
+  assert.match(mock.calls[3].sql, /set_config\('app\.tenant_id'/);
+  assert.match(mock.calls[4].sql, /INSERT INTO public\.fx_account_risk_state/);
+  assert.match(mock.calls[5].sql, /FOR UPDATE$/);
+  assert.equal(mock.calls[6].sql, "COMMIT");
+  assert.equal(mock.calls[7].sql, "RELEASE");
 });
 
 test("rolls back callback failures and preserves the original error", async () => {
@@ -89,6 +97,6 @@ test("does not retry permanent errors", async () => {
 });
 
 test("rejects missing or malformed connection configuration and retry limits", () => {
-  assert.throws(() => createNeonFxReservationAdapter({ connectionString: "" }), /DATABASE_URL/);
+  assert.throws(() => createNeonFxReservationAdapter({ connectionString: "" }), /FX_DATABASE_URL/);
   assert.throws(() => createNeonFxReservationAdapter({ pool: {}, maxAttempts: 0 }), /maxAttempts/);
 });
