@@ -15,7 +15,7 @@ try {
     parsedTarget = {
       host: parsed.hostname,
       user: decodeURIComponent(parsed.username),
-      database: decodeURIComponent(parsed.pathname.replace(/^\\//, ""))
+      database: decodeURIComponent(parsed.pathname.slice(1))
     };
   }
 } catch {
