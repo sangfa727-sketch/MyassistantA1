@@ -207,3 +207,19 @@ The provider-neutral `runFxRiskReservationConsumeCommand()` performs the consume
 Every persistence callback receives the adapter transaction handle. Errors propagate unchanged so the adapter can roll back the position insert, reservation update, and idempotency write together. The adapter must enforce a unique position per reservation and account-scoped serialization. The command never performs external side effects.
 
 **Guarantee boundary:** this is provider-neutral orchestration and deterministic adapter-stub coverage only. It does not implement a database transaction, locking, unique constraints, persistence, cross-process retries, or concurrency guarantees. A real adapter must prove that a position cannot commit without its reservation becoming `CONSUMED`, and vice versa, using the selected database's transaction semantics and concurrent/restart integration tests.
+
+
+## 14. Release-command orchestration implementation (Math Foundation v1.49.0)
+
+The provider-neutral `runFxRiskReservationReleaseCommand()` performs a release command inside the adapter-owned transaction:
+
+1. Resolve the scoped `release` idempotency identity before loading mutable reservation state; replay the original result or return a digest conflict without further work.
+2. Load the reservation and authoritative server/database time through the same transaction, and verify the requested reservation identity.
+3. Invoke the existing pure lifecycle evaluator with the trusted account scope, expected reservation version, and server time.
+4. If expiry takes precedence, transition the active reservation to `EXPIRED`; otherwise transition it to `RELEASED`.
+5. Persist the state update only when the evaluator reports a transition, then persist the idempotency outcome before commit.
+6. Repeated release of an already-released reservation is a terminal idempotent no-op; stale versions and conflicting terminal outcomes fail closed.
+
+Every persistence callback receives the adapter transaction handle. Errors propagate unchanged so the adapter can roll back the reservation update and idempotency write together.
+
+**Guarantee boundary:** this remains provider-neutral orchestration with deterministic adapter-stub tests. It does not implement database locking, unique constraints, transaction isolation, persistence, cross-process concurrency, or production readiness. The adapter must serialize release against consume, expiry, and admission using the same account-scoped transaction boundary and prove the behavior against the selected database.
