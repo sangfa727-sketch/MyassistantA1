@@ -57,7 +57,7 @@ test("supports adapter-controlled serialization retries without changing command
   let attempts = 0;
   const result = await runFxRiskReservationUnitOfWork({
     ...input,
-    transactionRunner: async (scope, work) => {
+    transactionRunner: async (_scope, work) => {
       let value;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         attempts += 1;
@@ -84,6 +84,12 @@ test("rejects invalid scope, operation, idempotency and digest before opening a 
   const execute = async () => null;
   await assert.rejects(runFxRiskReservationUnitOfWork({
     ...input, tenantId: "", transactionRunner, execute
+  }), { code: "INVALID_FX_RESERVATION_RUNTIME_SCOPE" });
+  await assert.rejects(runFxRiskReservationUnitOfWork({
+    ...input, tenantId: "   ", transactionRunner, execute
+  }), { code: "INVALID_FX_RESERVATION_RUNTIME_SCOPE" });
+  await assert.rejects(runFxRiskReservationUnitOfWork({
+    ...input, accountId: "account\n01", transactionRunner, execute
   }), { code: "INVALID_FX_RESERVATION_RUNTIME_SCOPE" });
   await assert.rejects(runFxRiskReservationUnitOfWork({
     ...input, operation: "trade-live", transactionRunner, execute
