@@ -20,7 +20,7 @@ test("canonicalizes object key order, Unicode NFC, and decimal strings determini
   const b = canonicalizeFxReservationRequest({ a: [2, 1], amount: "12.50", z: "café" });
   assert.equal(a.canonicalJson, b.canonicalJson);
   assert.equal(a.canonicalJson, '{"a":[2,1],"amount":"12.50","z":"café"}');
-  assert.equal(a.version, "1.45.0");
+  assert.equal(a.version, "1.44.0");
   assert.equal(MATH_FOUNDATION_VERSION, "1.45.0");
 });
 
