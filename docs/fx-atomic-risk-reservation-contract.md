@@ -190,3 +190,20 @@ The provider-neutral `runFxRiskReservationAdmissionCommand()` composes the reser
 All callbacks receive the adapter transaction handle and must use only that handle for persistence reads/writes. Callback errors propagate so the adapter can roll back. The adapter remains responsible for scoped uniqueness, account serialization, snapshot consistency, server time, commit/rollback, and retry safety.
 
 **Guarantee boundary:** this coordinator does not implement expiry SQL, a database transaction, locking, unique constraints, persistence, or cross-process concurrency. The tests use an adapter stub and establish orchestration order/short-circuit behavior only. They do not establish database atomicity or production readiness. The current increment implements the reserve command only; consume-to-paper-position, release, and expiry worker orchestration remain separate follow-up work.
+
+
+## 13. Consume-to-paper-position orchestration implementation (Math Foundation v1.48.0)
+
+The provider-neutral `runFxRiskReservationConsumeCommand()` performs the consume command within the adapter-owned transaction:
+
+1. Resolve the scoped `consume` idempotency identity and replay/conflict before loading mutable state.
+2. Load the reservation, its trusted approved position terms, and authoritative server/database time through the same transaction.
+3. Require the requested paper-position payload to be canonically identical to the reservation's approved terms. A material change requires a new risk admission.
+4. Invoke the existing pure reservation transition evaluator with the trusted account scope, expected version, server time, and position ID.
+5. If expiry takes precedence, update the reservation to `EXPIRED`, persist that outcome, and do not create a position.
+6. If consumption is allowed, create the paper position, update the reservation to `CONSUMED`, and persist the idempotency result before commit.
+7. For an already-consumed reservation, require an existing matching paper position; otherwise fail closed as an invariant violation.
+
+Every persistence callback receives the adapter transaction handle. Errors propagate unchanged so the adapter can roll back the position insert, reservation update, and idempotency write together. The adapter must enforce a unique position per reservation and account-scoped serialization. The command never performs external side effects.
+
+**Guarantee boundary:** this is provider-neutral orchestration and deterministic adapter-stub coverage only. It does not implement a database transaction, locking, unique constraints, persistence, cross-process retries, or concurrency guarantees. A real adapter must prove that a position cannot commit without its reservation becoming `CONSUMED`, and vice versa, using the selected database's transaction semantics and concurrent/restart integration tests.
