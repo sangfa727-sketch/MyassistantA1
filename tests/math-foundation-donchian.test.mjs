@@ -14,7 +14,7 @@ const candles = [
 
 test("Donchian calculates rolling channel and compares breakout with prior completed range", () => {
   const result = calculateDonchianChannel({ candles, period: 3, precision: 4 });
-  assert.equal(MATH_FOUNDATION_VERSION, "1.36.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.37.0");
   assert.equal(result.indicator, "Donchian Channel");
   assert.equal(result.upper, "16");
   assert.equal(result.lower, "10");
