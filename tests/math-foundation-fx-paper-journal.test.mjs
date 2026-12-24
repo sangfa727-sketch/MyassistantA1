@@ -15,9 +15,9 @@ test("replays open-update-close lifecycle into immutable trade views", () => {
   assert.equal(result.tradeCount, 1);
   assert.equal(result.openTradeCount, 0);
   assert.equal(result.closedTradeCount, 1);
-  assert.equal(result.closedTrades[0].stopPrice, 1.096);
-  assert.equal(result.closedTrades[0].netPnl, 7.25);
-  assert.equal(result.netRealizedPnl, 7.25);
+  assert.equal(result.closedTrades[0].stopPrice, "1.096");
+  assert.equal(result.closedTrades[0].netPnl, "7.25");
+  assert.equal(result.netRealizedPnl, "7.25");
   assert.ok(Object.isFrozen(result) && Object.isFrozen(result.trades[0]) && Object.isFrozen(result.events[0].payload));
 });
 
@@ -27,7 +27,7 @@ test("supports multiple independent trades and leaves open positions visible", (
   assert.equal(result.openTradeCount, 1);
   assert.equal(result.openTrades[0].tradeId, "trade-2");
   assert.equal(result.closedTradeCount, 1);
-  assert.equal(result.netRealizedPnl, 7.25);
+  assert.equal(result.netRealizedPnl, "7.25");
 });
 
 test("is deterministic and does not mutate caller events", () => {
