@@ -9,7 +9,7 @@ const sample = { folds: [
 
 test("walk-forward reports aggregate and per-fold OOS stability", () => {
   const result = evaluateWalkForwardStrategy(sample);
-  assert.equal(MATH_FOUNDATION_VERSION, "1.40.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.41.0");
   assert.equal(result.foldCount, 2);
   assert.equal(result.inSample.tradeCount, 7);
   assert.equal(result.outOfSample.tradeCount, 6);
