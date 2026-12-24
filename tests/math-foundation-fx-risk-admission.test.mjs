@@ -23,8 +23,8 @@ const base = {
 
 test("allows admission when trusted scope, freshness, upstream gate and capacity all pass", () => {
   const result = evaluateFxRiskAdmission(base);
-  assert.equal(result.version, "1.41.0");
-  assert.equal(MATH_FOUNDATION_VERSION, "1.41.0");
+  assert.equal(result.version, "1.42.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.42.0");
   assert.equal(result.decision, "allow");
   assert.equal(result.allowNewTrade, true);
   assert.equal(result.risk.projectedRiskAmount, "200");
