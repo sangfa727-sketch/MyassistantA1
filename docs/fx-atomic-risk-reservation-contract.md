@@ -163,3 +163,14 @@ Before production implementation:
 - obtain explicit approval for that specific production migration before apply.
 
 Until these gates pass, `evaluateFxRiskAdmission()` remains a pure decision evaluator and must not be presented as a production-safe reservation system.
+
+
+## 11. Provider-neutral transaction boundary implementation (Math Foundation v1.46.0)
+
+The pure runtime coordinator exports `runFxRiskReservationUnitOfWork()`. It accepts a trusted tenant/account scope, operation, mandatory idempotency key, trusted canonical request digest, an adapter-supplied `transactionRunner(scope, work)`, and an application `execute(transaction, scope)` callback.
+
+The coordinator validates the command identity and operation, freezes the transaction scope, and invokes the application callback only through the adapter-provided transaction callback. Errors propagate unchanged so the adapter can roll back. The same immutable command identity is supplied on every adapter-controlled retry.
+
+**Guarantee boundary:** this module does not open a database connection, create a transaction, acquire a lock, enforce a unique constraint, commit, roll back, or prove isolation. The adapter must guarantee tenant/account isolation, account-scoped serialization, atomic commit/rollback, and safe retry semantics. The application callback must perform every read/write through the supplied transaction handle and must not perform external side effects because the adapter may retry it. Do not report a reservation or paper-position operation as committed until the adapter resolves successfully after commit.
+
+The conformance tests use a deterministic adapter stub to verify callback placement, error propagation, stable retry identity, and input validation. They are **contract tests only**, not evidence of database concurrency safety. Actual concurrent admission/consume/expiry tests remain blocked until a database provider is selected and an adapter is implemented.
