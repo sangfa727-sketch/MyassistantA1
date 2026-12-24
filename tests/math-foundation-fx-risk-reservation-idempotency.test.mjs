@@ -70,6 +70,20 @@ test("rejects non-canonical numbers, undefined, cycles, sparse arrays, and Unico
   assert.throws(() => canonicalizeFxReservationRequest({ "é": 1, "e\u0301": 2 }), { code: "FX_RESERVATION_NORMALIZED_KEY_COLLISION" });
 });
 
+test("rejects getters and symbol properties without invoking getters", () => {
+  let invoked = false;
+  const accessor = {};
+  Object.defineProperty(accessor, "value", { enumerable: true, get() { invoked = true; return 1; } });
+  assert.throws(() => canonicalizeFxReservationRequest(accessor), { code: "FX_RESERVATION_NON_JSON_VALUE" });
+  assert.equal(invoked, false);
+  const symbolValue = { value: 1, [Symbol("hidden")]: 2 };
+  assert.throws(() => canonicalizeFxReservationRequest(symbolValue), { code: "FX_RESERVATION_NON_JSON_VALUE" });
+  const array = [1];
+  Object.defineProperty(array, "0", { enumerable: true, get() { invoked = true; return 1; } });
+  assert.throws(() => canonicalizeFxReservationRequest(array), { code: "FX_RESERVATION_NON_JSON_VALUE" });
+  assert.equal(invoked, false);
+});
+
 test("rejects non-plain objects and excessive canonical payloads", () => {
   assert.throws(() => canonicalizeFxReservationRequest(new Date()), { code: "FX_RESERVATION_NON_JSON_VALUE" });
   assert.throws(() => canonicalizeFxReservationRequest("x".repeat(9000)), { code: "FX_RESERVATION_CANONICAL_LIMIT" });
