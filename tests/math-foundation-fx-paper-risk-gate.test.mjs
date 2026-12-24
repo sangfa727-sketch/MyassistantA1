@@ -43,7 +43,7 @@ test("warning threshold fails closed before a hard limit is reached", () => {
 });
 
 test("reports warning and blocks new trades at configured utilization", () => {
-  const result = evaluateFxPaperRiskGate({ ...base, dailyRealizedPnl: "-2.4" });
+  const result = evaluateFxPaperRiskGate({ ...base, dailyRealizedPnl: "-240" });
   assert.equal(result.status, "warning");
   assert.equal(result.allowNewTrades, false);
   assert.equal(result.requiresOperatorReview, true);
