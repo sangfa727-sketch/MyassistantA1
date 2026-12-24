@@ -34,16 +34,19 @@ test("Neon: two independent clients serialize account initialization; rollback l
   const tenantId = "it-race-" + randomUUID();
   const accountId = "account-" + randomUUID();
   const scope = { tenantId, accountId, operation: "reserve" };
-  const pa = pool(), pb = pool();
+  const pa = pool(), pb = pool(), observer = pool();
   const a = createNeonFxReservationAdapter({ pool: pa, maxAttempts: 1 });
   const b = createNeonFxReservationAdapter({ pool: pb, maxAttempts: 1 });
-  let startedResolve, releaseResolve;
+  let startedResolve, releaseResolve, secondStartedResolve;
   const started = new Promise(resolve => { startedResolve = resolve; });
   const release = new Promise(resolve => { releaseResolve = resolve; });
+  const secondStarted = new Promise(resolve => { secondStartedResolve = resolve; });
   const rollbackA = new Error("rollback concurrent client A");
   const rollbackB = new Error("rollback concurrent client B");
+  let firstPid, secondPid;
   try {
     const first = a.transactionRunner(scope, async tx => {
+      firstPid = (await tx.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
       await tx.query("INSERT INTO public.fx_account_risk_state (tenant_id,account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [tenantId,accountId]);
       await tx.query("SELECT tenant_id FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2 FOR UPDATE", [tenantId,accountId]);
       startedResolve();
@@ -52,11 +55,33 @@ test("Neon: two independent clients serialize account initialization; rollback l
     });
     await started;
     const second = b.transactionRunner(scope, async tx => {
+      secondPid = (await tx.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+      secondStartedResolve();
       await tx.query("INSERT INTO public.fx_account_risk_state (tenant_id,account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [tenantId,accountId]);
       await tx.query("SELECT tenant_id FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2 FOR UPDATE", [tenantId,accountId]);
       throw rollbackB;
     });
-    await wait(150);
+    await secondStarted;
+    const observerClient = await observer.connect();
+    try {
+      const deadline = Date.now() + 10000;
+      let blocked = false;
+      while (Date.now() < deadline) {
+        const q = await observerClient.query(
+          "SELECT wait_event_type, pg_blocking_pids(pid) AS blockers FROM pg_stat_activity WHERE pid=$1",
+          [secondPid]
+        );
+        const row = q.rows[0];
+        if (row?.wait_event_type === "Lock" && row.blockers?.some(pid => Number(pid) === Number(firstPid))) {
+          blocked = true;
+          break;
+        }
+        await wait(25);
+      }
+      assert.equal(blocked, true, "second Neon client must be observed blocked by the first transaction before release");
+    } finally {
+      observerClient.release();
+    }
     releaseResolve();
     await assert.rejects(first, error => error === rollbackA);
     await assert.rejects(second, error => error === rollbackB);
@@ -70,7 +95,7 @@ test("Neon: two independent clients serialize account initialization; rollback l
     } finally { verify.release(); }
   } finally {
     releaseResolve();
-    await Promise.all([a.close(),b.close(),pa.end(),pb.end()]);
+    await Promise.all([a.close(),b.close(),pa.end(),pb.end(),observer.end()]);
   }
 });
 
