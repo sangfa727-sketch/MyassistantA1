@@ -189,7 +189,7 @@ The provider-neutral `runFxRiskReservationAdmissionCommand()` composes the reser
 
 All callbacks receive the adapter transaction handle and must use only that handle for persistence reads/writes. Callback errors propagate so the adapter can roll back. The adapter remains responsible for scoped uniqueness, account serialization, snapshot consistency, server time, commit/rollback, and retry safety.
 
-**Guarantee boundary:** this coordinator does not implement expiry SQL, a database transaction, locking, unique constraints, persistence, or cross-process concurrency. The tests use an adapter stub and establish orchestration order/short-circuit behavior only. They do not establish database atomicity or production readiness. The current increment implements the reserve command only; consume-to-paper-position, release, and expiry worker orchestration remain separate follow-up work.
+**Guarantee boundary:** this coordinator does not implement expiry SQL, a database transaction, locking, unique constraints, persistence, or cross-process concurrency. The tests use an adapter stub and establish orchestration order/short-circuit behavior only. They do not establish database atomicity or production readiness. The reserve and consume-to-paper-position commands are implemented as provider-neutral orchestration; release and expiry worker orchestration remain separate follow-up work.
 
 
 ## 13. Consume-to-paper-position orchestration implementation (Math Foundation v1.48.0)
