@@ -81,10 +81,13 @@ test("returns idempotency conflict without mutating or expiring anything", async
 
 test("denies admission and persists the original denial without creating a reservation", async () => {
   const { input, events } = makeInput({
-    loadAdmissionInput: async () => ({
-      ...admissionInput,
-      admissionInput: { ...admissionInput.admissionInput, riskGate: { status: "blocked", allowNewTrades: false } }
-    }),
+    loadAdmissionInput: async () => {
+      events.push("snapshot");
+      return {
+        ...admissionInput,
+        admissionInput: { ...admissionInput.admissionInput, riskGate: { status: "blocked", allowNewTrades: false } }
+      };
+    },
     persistIdempotencyRecord: async (_tx, _scope, result) => {
       events.push("idempotency-write");
       assert.equal(result.decision, "deny");
