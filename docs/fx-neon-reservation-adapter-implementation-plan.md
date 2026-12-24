@@ -14,7 +14,7 @@ Repository inspection confirms:
 - The existing chat API runs with Next.js `runtime = "nodejs"`.
 - `.env.example` documents a Neon PostgreSQL `DATABASE_URL`.
 - The existing database schema currently exposes only `public.a1_sessions` and `public.a1_messages`; no FX reservation, paper-position, idempotency, journal, or migration-history tables were found in the inspected default branch.
-- The Neon account contains project **MyassistantA1 backend** (`tiny-dream-67171265`, PostgreSQL 18, `aws-us-east-2`). Its `production`, `a1-auth-staging`, and `a1-neon-persistence` branches were all reported as archived during inspection. The available compute endpoints were idle.
+- The Neon account contains project **MyassistantA1 backend** (`tiny-dream-67171265`, PostgreSQL 18, `aws-us-east-2`). The current branch inventory shows `production` (`br-damp-frost-b4cx7a7n`) as the default/primary branch in `ready` state; `a1-fx-reservation-dev` (`br-hidden-hall-b42clsp6`) as a non-default child of `production` in `ready` state; and the older `a1-auth-staging` and `a1-neon-persistence` branches as archived. Branch state `ready` does not by itself prove application-level connection readiness.
 - The repository's production/default branch and the Neon branch named `production` are distinct systems; GitHub merge status does not establish database availability or schema parity.
 
 The schema inspection was read-only. No database rows or schema were changed.
@@ -41,12 +41,11 @@ Official driver guidance: https://neon.com/docs/serverless/serverless-driver.md
 
 Do not attempt a production migration or claim an active adapter until all of these are resolved:
 
-1. The Neon project's default `production` branch was reported as archived.
-2. The two other known A1 branches were also archived.
-3. The inspected compute endpoints were idle; their actual connection readiness must be rechecked after the user-approved branch activation/creation step.
-4. The endpoint inventory reported `pooler_enabled: false`; confirm the selected endpoint's actual pooled connection support before using a pooled URL.
-5. Existing tables do not implement the FX persistence contract.
-6. The repository contains no tracked FX schema migration system or FX migration history table in the inspected tree.
+1. The `production` and `a1-fx-reservation-dev` branch records currently report `ready`, but an actual authenticated database connection and transaction probe have not yet been demonstrated.
+2. The older `a1-auth-staging` and `a1-neon-persistence` branches remain archived and are not part of this implementation path.
+3. The endpoint inventory previously reported `pooler_enabled: false`; recheck the selected endpoint's pooled-connection support before using a pooled URL.
+4. Existing tables do not implement the FX persistence contract.
+5. The repository contains no tracked FX schema migration system or FX migration history table in the inspected tree.
 
 Do not unarchive, restore, create, or modify Neon branches as part of this documentation-only plan. Obtain explicit authorization for any infrastructure state change. Never copy connection strings, passwords, API keys, or other secrets into GitHub.
 
@@ -108,9 +107,9 @@ The scheduler provider is not selected by this plan. Do not introduce a second i
 
 ## 6. Required implementation sequence
 
-1. **Infrastructure preflight (read-only):** confirm project/branch state, compute readiness, PostgreSQL version, database/role, connection method, grants, and backup/recovery settings.
-2. **Disposable development branch:** create or restore only after explicit approval; never use production for initial schema experiments.
-3. **Migration design:** write schema and migration tests; verify rollback and re-apply behavior on the disposable branch.
+1. **Infrastructure preflight (read-only):** confirm project/branch state, actual database connectivity, PostgreSQL version, database/role, connection method, grants, and backup/recovery settings.
+2. **Development target:** use the already-created `a1-fx-reservation-dev` branch (`br-hidden-hall-b42clsp6`, currently `ready`) for experiments; do not use production. Do not create or restore another branch unless separately approved.
+3. **Migration design:** write schema and migration tests; verify rollback and re-apply behavior on `a1-fx-reservation-dev`.
 4. **Adapter implementation:** implement transaction runner and callbacks with strict scope enforcement and no external side effects.
 5. **Provider conformance tests:** execute all 20 cases from the provider-neutral adapter contract against real PostgreSQL, including concurrent requests, commit-response loss, rollback, tenant isolation, and process restart.
 6. **Operational recovery:** prove active-reservation reconstruction, paper-position reconciliation, quarantine, backup restore, and idempotent replay.
