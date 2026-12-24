@@ -61,10 +61,11 @@ test("blocks at equality and above for daily loss, drawdown, streak, count, posi
     { marketDataAgeSeconds: "10", key: "market-data-age" }
   ];
   for (const item of cases) {
-    const result = evaluateFxPaperRiskGate({ ...base, ...item });
-    assert.equal(result.status, "blocked", item.key);
-    assert.equal(result.allowNewTrades, false, item.key);
-    assert.equal(result.checks.find(check => check.key === item.key).state, "blocked", item.key);
+    const { key, ...overrides } = item;
+    const result = evaluateFxPaperRiskGate({ ...base, ...overrides });
+    assert.equal(result.status, "blocked", key);
+    assert.equal(result.allowNewTrades, false, key);
+    assert.equal(result.checks.find(check => check.key === key).state, "blocked", key);
   }
 });
 
