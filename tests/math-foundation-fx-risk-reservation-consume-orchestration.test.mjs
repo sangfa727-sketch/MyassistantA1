@@ -132,7 +132,7 @@ test("rejects stale reservation versions before creating a paper position", asyn
   await assert.rejects(runFxRiskReservationConsumeCommand(input), {
     code: "FX_RESERVATION_VERSION_CONFLICT"
   });
-  assert.deepEqual(events, ["begin", "lookup-idempotency", "load-reservation", "createPaperPosition", "rollback"]);
+  assert.deepEqual(events, ["begin", "lookup-idempotency", "load-reservation", "rollback"]);
 });
 
 test("same terminal consume is a no-op only when the matching position already exists", async () => {
@@ -187,7 +187,7 @@ test("rolls back paper-position creation when reservation update fails", async (
 
 test("propagates position and idempotency write failures for adapter rollback", async () => {
   for (const [field, expected] of [
-    ["createPaperPosition", ["begin", "lookup-idempotency", "load-reservation", "rollback"]],
+    ["createPaperPosition", ["begin", "lookup-idempotency", "load-reservation", "createPaperPosition", "rollback"]],
     ["persistIdempotencyRecord", ["begin", "lookup-idempotency", "load-reservation",
       "create-position", "update-reservation", "persistIdempotencyRecord", "rollback"]]
   ]) {
