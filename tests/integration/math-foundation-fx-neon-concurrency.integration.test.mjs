@@ -7,10 +7,37 @@ import { createNeonFxReservationAdapter } from "../../lib/math-foundation/adapte
 // Opt-in only. FX_DATABASE_URL must use a1_fx_runtime_dev on the disposable
 // a1-fx-reservation-dev branch. Never point this suite at production or owner role.
 const connectionString = process.env.FX_DATABASE_URL;
-const enabled = typeof connectionString === "string" && connectionString.startsWith("postgres");
-const skip = enabled ? false : "FX_DATABASE_URL is not configured; Neon integration tests are opt-in.";
+const expectedDevHost = "ep-square-butterfly-b4a4ju04.c-6.us-east-2.aws.neon.tech";
+let parsedTarget = null;
+try {
+  if (connectionString) {
+    const parsed = new URL(connectionString);
+    parsedTarget = {
+      host: parsed.hostname,
+      user: decodeURIComponent(parsed.username),
+      database: decodeURIComponent(parsed.pathname.replace(/^\\//, ""))
+    };
+  }
+} catch {
+  // The explicit target-guard test below fails closed for malformed URLs.
+}
+const targetMatchesDev = parsedTarget?.host === expectedDevHost
+  && parsedTarget?.user === "a1_fx_runtime_dev"
+  && parsedTarget?.database === "neondb";
+const enabled = Boolean(connectionString) && targetMatchesDev;
+const skip = enabled ? false : "FX_DATABASE_URL is not configured or does not match the pinned development endpoint/runtime role.";
 const pool = () => new Pool({ connectionString, max: 1 });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test("Neon: connection string is pinned to the disposable development branch and least-privilege role", {
+  skip: connectionString ? false : "FX_DATABASE_URL is not configured; Neon integration tests are opt-in."
+}, () => {
+  assert.deepEqual(parsedTarget, {
+    host: expectedDevHost,
+    user: "a1_fx_runtime_dev",
+    database: "neondb"
+  }, "refusing any database target other than a1-fx-reservation-dev / a1_fx_runtime_dev / neondb");
+});
 
 test("Neon: runtime role and exact forced-RLS policy preflight", { skip }, async () => {
   const p = pool();
@@ -19,7 +46,9 @@ test("Neon: runtime role and exact forced-RLS policy preflight", { skip }, async
   const rollback = new Error("rollback preflight probe");
   try {
     await assert.rejects(adapter.transactionRunner(scope, async tx => {
-      const q = await tx.query("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
+      const q = await tx.query("SELECT current_user, current_database(), rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
+      assert.equal(q.rows[0]?.current_user, "a1_fx_runtime_dev");
+      assert.equal(q.rows[0]?.current_database, "neondb");
       assert.equal(q.rows[0]?.rolsuper, false);
       assert.equal(q.rows[0]?.rolbypassrls, false);
       throw rollback;
