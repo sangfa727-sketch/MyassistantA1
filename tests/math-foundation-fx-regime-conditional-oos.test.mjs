@@ -86,6 +86,9 @@ test("rejects insufficient warmup, sparse windows, invalid thresholds and unknow
   assert.throws(() => evaluateFxRegimeConditionalOos({ ...input, regimeOptions: { unknown: true } }), {
     code: "UNEXPECTED_FX_REGIME_OOS_OPTION"
   });
+  assert.throws(() => evaluateFxRegimeConditionalOos({ ...input, regimeOptions: { adxPeriod: 1 } }), {
+    code: "INVALID_FX_REGIME_PERIOD"
+  });
   assert.throws(() => evaluateFxRegimeConditionalOos({ ...input, unknown: true }), {
     code: "UNEXPECTED_FX_REGIME_OOS_FIELD"
   });
