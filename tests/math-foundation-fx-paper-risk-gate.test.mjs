@@ -25,7 +25,7 @@ const base = {
 
 test("returns clear gate below all warning thresholds", () => {
   const result = evaluateFxPaperRiskGate(base);
-  assert.equal(result.version, "1.42.0");
+  assert.equal(result.version, "1.43.0");
   assert.equal(result.status, "clear");
   assert.equal(result.allowNewTrades, true);
   assert.equal(result.requiresOperatorReview, false);
