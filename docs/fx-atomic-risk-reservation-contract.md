@@ -1,0 +1,151 @@
+# FX Atomic Risk Reservation — Provider-Neutral Runtime Contract (v1)
+
+## Status and scope
+
+This document defines the runtime contract that must close the concurrency gap between `evaluateFxRiskAdmission()` and a future FX paper-trading admission flow. It is a provider-neutral design contract only. It does **not** create a database schema, run a migration, select a database provider, expose an API, connect a broker, or place orders.
+
+The existing Math Foundation evaluator remains a pure deterministic decision function. A future runtime adapter owns trusted-state loading, transaction boundaries, reservation persistence, idempotency, expiry, release, and recovery. The adapter must not weaken the evaluator's fail-closed checks.
+
+The first implementation is limited to paper-trading risk reservations. Live trading and broker execution are explicitly out of scope.
+
+## 1. Trust boundary and account isolation
+
+- Derive tenant, authenticated principal, and account scope from verified server-side authentication and authorization context. Never accept these as authoritative from request JSON.
+- Every reservation, account risk snapshot, open-position aggregate, idempotency key, and state transition is scoped by tenant + account.
+- Every database read/write and uniqueness constraint must include the complete tenant/account scope.
+- Reject cross-account identifiers without disclosing whether another account's reservation exists.
+- Account base currency and all risk amounts must come from trusted account configuration and trusted server-side calculations. Currency membership must be checked against the application's approved ISO-4217 registry; three-letter syntax alone is insufficient.
+- Clients may request a proposed trade and supply a caller idempotency key, but may not set authoritative risk amounts, account currency, current exposure, reservation status, server timestamps, or expiry time.
+
+## 2. Reservation state machine
+
+Each reservation has an immutable identity and a controlled lifecycle:
+
+- `ACTIVE`: capacity is held and included in reserved risk/position counts.
+- `CONSUMED`: the reservation was atomically converted into a paper open-position record; it no longer counts as reserved because the resulting open position now counts as exposure.
+- `RELEASED`: explicitly cancelled before consumption; it no longer holds capacity.
+- `EXPIRED`: server determined the active reservation passed its expiry deadline; it no longer holds capacity.
+
+Allowed transitions:
+
+- `ACTIVE → CONSUMED`
+- `ACTIVE → RELEASED`
+- `ACTIVE → EXPIRED`
+
+Terminal states cannot transition again. A release/consume/expire request against a terminal reservation is an idempotent no-op only when it repeats the same terminal outcome; conflicting terminal outcomes must return a state conflict. Never silently reopen a reservation.
+
+Reservation records must retain their original amount, currency, account scope, creation time, expiry, idempotency key, and terminal transition metadata for audit. Do not hard-delete financial reservation history through application roles.
+
+## 3. Atomic admission transaction
+
+A successful admission must perform the following logical operation in one account-scoped transaction or equivalent serializable compare-and-swap boundary:
+
+1. Authenticate and authorize the caller; derive tenant/account scope from trusted context.
+2. Validate the caller idempotency key and canonical proposed-trade request.
+3. Acquire an account-scoped serialization primitive (for example, lock the account risk-state row or compare-and-swap a monotonically increasing risk-state version). Do not use a global lock.
+4. Resolve the idempotency key within tenant/account scope:
+   - Same key + same canonical request returns the original reservation/result.
+   - Same key + different canonical request returns an idempotency conflict.
+5. Determine expiry using trusted server/database time. Mark expired active reservations as `EXPIRED` within the same transaction before computing current reserved capacity. Expiry is based on the stored server-side deadline, not client time.
+6. Read a transactionally consistent view of open risk, active reserved risk, open positions, active reserved positions, account currency, risk policy, and market/risk snapshot metadata.
+7. Invoke the existing fail-closed risk admission evaluator using only trusted state. Reject if any evaluator check is blocked or any required state is missing, stale, inconsistent, or unverifiable.
+8. Insert exactly one `ACTIVE` reservation with a server-generated reservation ID, server-created timestamp, server-calculated expiry, trusted risk amount/currency, account scope, and canonical request digest.
+9. Advance the account risk-state version (or equivalent serialization token) in the same transaction.
+10. Commit before returning success. A rollback must leave neither a reservation nor a version increment.
+
+No success response may be emitted before commit. If the caller times out after commit, a retry with the same idempotency key must return the original reservation, not create another hold.
+
+A check performed outside the transaction followed by a later reservation insert is prohibited: it reintroduces the time-of-check/time-of-use race.
+
+## 4. Risk and capacity accounting invariants
+
+- Active reservations count toward both aggregate risk and open-position capacity.
+- Consumed reservations stop counting as reserved only in the same atomic operation that creates the corresponding open paper position. The new open position must replace—not duplicate—the reservation's contribution.
+- Released and expired reservations do not count toward current reserved capacity, but remain in immutable audit history.
+- A reservation's risk amount is positive, finite, exact-decimal data in account base currency. Do not use binary floating-point arithmetic for authoritative totals.
+- Projected risk is: current open risk + active reserved risk + proposed risk.
+- Projected positions are: current open positions + active reserved positions + one proposed position.
+- Equality with the configured maximum is allowed only if the existing evaluator's policy says so; any amount/count above the maximum must deny admission.
+- Open-risk updates, reservation consumption, and reservation release must serialize on the same account risk-state boundary. Avoid double-counting during conversion from reserved to open.
+- Risk policy changes must increment the account risk-state version and force pending admission attempts to re-read policy before commit.
+
+## 5. Idempotency and request identity
+
+- Idempotency keys are mandatory for reserve, consume, release, and other externally retryable commands.
+- Enforce uniqueness within tenant/account and operation scope.
+- Persist a canonical request digest that covers all immutable command inputs relevant to the outcome. Define canonical JSON rules explicitly (key ordering, Unicode normalization, number representation, null handling, UTF-8).
+- A repeated key with identical request content returns the original outcome.
+- A repeated key with different content returns a conflict and must not mutate the original record.
+- Idempotency retention must be at least as long as the reservation/audit retention period; do not expire keys while a reservation can still be active or retried.
+- A transport timeout is an unknown outcome, not proof of rollback. Resolve by idempotency lookup.
+
+## 6. Expiry, release, and cleanup
+
+- Expiry is assigned by the server from a bounded policy; clients cannot choose arbitrary TTLs or extend deadlines.
+- Use database/server time as the authoritative clock. Define and monitor clock-skew assumptions.
+- An expired active reservation must stop counting exactly once. Lazy expiry during admission is required; a background sweeper may additionally transition expired rows for operational hygiene.
+- The sweeper must be idempotent, account-scoped, bounded, and safe to run concurrently with admission and release. It must use the same serialization primitive or conditional state transition.
+- A release must be authorized, idempotent, and recorded with actor, reason code, request/correlation ID, and server timestamp.
+- Never release a reservation merely because a client disconnected or a UI timed out; first resolve whether the reservation committed and whether the caller is authorized to cancel it.
+
+## 7. Atomic consumption into a paper position
+
+Consumption is a state conversion, not a second admission:
+
+1. Lock/serialize the account risk state.
+2. Resolve the reservation and verify tenant/account scope, `ACTIVE` state, non-expiry, and expected reservation version.
+3. Validate the paper-position payload against the reservation's approved symbol, direction, size, stop/risk amount, and account currency. Any material risk increase requires a new admission; do not silently resize the reservation.
+4. In one transaction, create the paper open-position/journal reference, mark the reservation `CONSUMED`, and advance account risk-state version.
+5. Enforce uniqueness so a retry cannot create a second position for the same reservation.
+6. Commit before reporting consumption success.
+
+If the paper position cannot be created, the reservation must remain `ACTIVE` after rollback. If the reservation expired or was released first, consumption must fail closed.
+
+## 8. Failure handling and recovery
+
+- Transaction rollback must leave no partial reservation, no partial position conversion, and no version increment.
+- Handle deadlocks/serialization failures with bounded retries using the same idempotency key; never generate a new key for a retry of the same logical command.
+- After process restart, reconstruct active holds from authoritative reservation rows and reconcile against open paper positions.
+- Detect and quarantine account state when invariants fail: duplicate active holds for one idempotency key, negative/invalid amounts, currency mismatch, reservation-position double count, impossible state transition, stale version, or inconsistent aggregate.
+- Quarantined accounts must deny new admissions until reconciliation is complete. Do not auto-correct by deleting or rewriting history.
+- Emit operational telemetry for admission denials by reason, transaction conflicts, retries, expiry lag, stale snapshots, idempotency conflicts, and reconciliation failures. Do not log secrets or unnecessary personal data.
+
+## 9. Minimum conformance and concurrency tests
+
+A future adapter is not acceptable until automated tests demonstrate:
+
+1. Two tenants/accounts with colliding caller IDs and idempotency keys remain isolated.
+2. Same account + same idempotency key + same request produces exactly one active reservation under concurrent retries.
+3. Same key + different request produces a conflict and no extra reservation.
+4. Two simultaneous admissions that individually fit but collectively exceed the risk budget cannot both succeed.
+5. Two simultaneous admissions that collectively exceed the position limit cannot both succeed.
+6. Parallel admissions in different accounts do not share a global serialization lock.
+7. Snapshot freshness and risk policy are revalidated inside the atomic transaction boundary.
+8. Expired reservations stop counting once, including concurrent admission/sweeper races.
+9. Release racing with consume yields exactly one valid terminal transition.
+10. Consume racing with expiry cannot create a position from an expired reservation.
+11. Reservation-to-position conversion preserves aggregate exposure without a temporary double count or capacity gap.
+12. Failure after reservation insert but before transaction commit rolls back all writes.
+13. Timeout after commit followed by retry returns the original result.
+14. Restart/recovery reconstructs active reservations and reconciles positions deterministically.
+15. Application roles cannot mutate or delete immutable reservation history.
+16. Risk-policy version changes invalidate an in-flight stale admission.
+17. Currency conversion is never implicit; mismatched or unapproved currencies deny admission.
+18. Exact decimal arithmetic is preserved at every persistence and aggregation boundary.
+
+Concurrency tests must use the actual target database/transaction semantics once a provider is selected; in-memory mocks alone are insufficient evidence.
+
+## 10. Explicit non-goals and production gate
+
+This contract does not implement a provider-specific adapter, schema, migration, API endpoint, scheduler, broker adapter, live trading, or order execution. It does not claim the current application has atomic risk reservations.
+
+Before production implementation:
+- select and explicitly approve the database provider;
+- review the provider-specific schema and migration separately;
+- prove transaction isolation/locking or CAS behavior under concurrent load;
+- pass all conformance tests against the actual target database;
+- verify restart recovery, expiry, idempotency, tenant isolation, and audit history;
+- run a read-only production migration preflight;
+- obtain explicit approval for that specific production migration before apply.
+
+Until these gates pass, `evaluateFxRiskAdmission()` remains a pure decision evaluator and must not be presented as a production-safe reservation system.
