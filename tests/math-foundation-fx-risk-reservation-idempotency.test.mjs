@@ -39,6 +39,15 @@ test("replays the original immutable result for the same scoped key and digest",
   assert.ok(Object.isFrozen(result.originalResult));
 });
 
+test("replay preserves the exact stored result while returning an immutable copy", () => {
+  const original = { label: "cafe\u0301", nested: { amount: "12.50" } };
+  const record = { ...stored, result: original };
+  const result = evaluateFxReservationIdempotency({ ...identity, existingRecord: record });
+  assert.equal(result.originalResult.label, "cafe\u0301");
+  assert.notEqual(result.originalResult, original);
+  assert.ok(Object.isFrozen(result.originalResult.nested));
+});
+
 test("returns conflict when a scoped key is reused with different request content", () => {
   const result = evaluateFxReservationIdempotency({
     ...identity, requestDigest: "b".repeat(64), existingRecord: stored
