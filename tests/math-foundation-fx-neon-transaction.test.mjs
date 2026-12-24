@@ -32,7 +32,7 @@ test("opens a serializable transaction, sets trusted scope, locks one account an
   const mock = mockPool();
   const adapter = createNeonFxReservationAdapter({ pool: mock.pool });
   const result = await adapter.transactionRunner(scope, async tx => {
-    assert.equal(tx, mock.pool && tx);
+    assert.equal(typeof tx.query, "function");
     return { accepted: true };
   });
   assert.deepEqual(result, { accepted: true });
@@ -64,7 +64,7 @@ test("retries serialization failures with the same logical scope", async () => {
       error.code = "40001";
       throw error;
     }
-    return { rows: [] };
+    return undefined;
   });
   const adapter = createNeonFxReservationAdapter({ pool: mock.pool, maxAttempts: 2 });
   const result = await adapter.transactionRunner(scope, async () => {
@@ -78,19 +78,16 @@ test("retries serialization failures with the same logical scope", async () => {
 
 test("does not retry permanent errors", async () => {
   let connects = 0;
-  const client = {
-    async query(sql) {
-      if (String(sql).startsWith("SELECT set_config")) {
-        const error = new Error("permission denied");
-        error.code = "42501";
-        throw error;
-      }
-      return { rows: [] };
-    },
-    release() {}
-  };
+  const mock = mockPool(sql => {
+    if (String(sql).startsWith("SELECT set_config")) {
+      const error = new Error("permission denied");
+      error.code = "42501";
+      throw error;
+    }
+    return undefined;
+  });
   const adapter = createNeonFxReservationAdapter({
-    pool: { async connect() { connects += 1; return client; } }
+    pool: { async connect() { connects += 1; return mock.pool.connect(); }
   });
   await assert.rejects(adapter.transactionRunner(scope, async () => null), /permission denied/);
   assert.equal(connects, 1);
