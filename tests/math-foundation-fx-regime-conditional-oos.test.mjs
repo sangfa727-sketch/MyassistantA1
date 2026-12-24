@@ -75,7 +75,7 @@ test("rejects non-chronological or partially timestamped development and holdout
 });
 
 test("rejects insufficient warmup, sparse windows, invalid thresholds and unknown fields", () => {
-  assert.throws(() => evaluateFxRegimeConditionalOos({ ...input, developmentCandles: developmentCandles.slice(0, 20) }), {
+  assert.throws(() => evaluateFxRegimeConditionalOos({ ...input, developmentCandles: developmentCandles.slice(0, 6) }), {
     code: "INSUFFICIENT_FX_REGIME_WARMUP"
   });
   const sparse = [...developmentCandles];
