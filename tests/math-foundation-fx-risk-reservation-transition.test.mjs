@@ -7,10 +7,12 @@ const reservation = {
   reservationId: "res-01", accountId: "acct-01", status: "ACTIVE",
   version: 4, createdAtMs: 1000, expiresAtMs: 5000
 };
-const run = (overrides = {}) => evaluateFxRiskReservationTransition({
-  reservation, expectedAccountId: "acct-01", expectedVersion: 4,
-  action: "consume", nowMs: 4000, positionId: "paper-01", ...overrides
-});
+const run = (overrides = {}) => {
+  const input = { reservation, expectedAccountId: "acct-01", expectedVersion: 4,
+    action: "consume", nowMs: 4000, positionId: "paper-01", ...overrides };
+  if (input.action !== "consume") delete input.positionId;
+  return evaluateFxRiskReservationTransition(input);
+};
 
 test("consumes an active reservation into one paper position and increments version", () => {
   const result = run();
