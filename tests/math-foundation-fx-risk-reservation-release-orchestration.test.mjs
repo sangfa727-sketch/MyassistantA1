@@ -51,7 +51,7 @@ test("replays the original idempotent result before loading reservation state", 
   });
   const result = await runFxRiskReservationReleaseCommand(input);
   assert.equal(result.decision, "replay");
-  assert.equal(result.result, originalResult);
+  assert.deepEqual(result.result, originalResult);
   assert.deepEqual(events, ["begin", "commit"]);
 });
 
