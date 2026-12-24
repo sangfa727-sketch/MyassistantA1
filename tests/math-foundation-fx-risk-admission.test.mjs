@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateFxRiskAdmission } from "../lib/math-foundation/fx-risk-admission.mjs";
+import { MATH_FOUNDATION_VERSION } from "../lib/math-foundation/index.mjs";
 
 const base = {
   accountId: "acct-01",
@@ -21,6 +22,7 @@ const base = {
 test("allows admission when trusted scope, freshness, upstream gate and capacity all pass", () => {
   const result = evaluateFxRiskAdmission(base);
   assert.equal(result.version, "1.41.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.41.0");
   assert.equal(result.decision, "allow");
   assert.equal(result.allowNewTrade, true);
   assert.equal(result.risk.projectedRiskAmount, "200");
