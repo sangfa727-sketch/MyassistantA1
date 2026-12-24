@@ -12,7 +12,7 @@ function series(count, mode = "flat") {
 
 test("classifies a low directional-strength market as ranging", () => {
   const result = classifyFxMarketRegime({ candles: series(40), adxPeriod: 5, atrPeriod: 5 });
-  assert.equal(result.version, "1.37.0");
+  assert.equal(result.version, "1.36.0");
   assert.equal(result.marketRegime, "ranging");
   assert.equal(result.trend.direction, "neutral");
   assert.ok(result.volatility.state);
