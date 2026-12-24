@@ -2,133 +2,97 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "@neondatabase/serverless";
-import { createNeonFxReservationAdapter } from "../lib/math-foundation/adapters/neon/transaction.mjs";
+import { createNeonFxReservationAdapter } from "../../lib/math-foundation/adapters/neon/transaction.mjs";
 
-// Opt-in only: point FX_DATABASE_URL at the disposable a1-fx-reservation-dev
-// branch using a1_fx_runtime_dev. Never use a production/owner connection.
+// Opt-in only. FX_DATABASE_URL must use a1_fx_runtime_dev on the disposable
+// a1-fx-reservation-dev branch. Never point this suite at production or owner role.
 const connectionString = process.env.FX_DATABASE_URL;
 const enabled = typeof connectionString === "string" && connectionString.startsWith("postgres");
 const skip = enabled ? false : "FX_DATABASE_URL is not configured; Neon integration tests are opt-in.";
+const pool = () => new Pool({ connectionString, max: 1 });
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function makePool() {
-  return new Pool({ connectionString, max: 1 });
-}
-
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-test("Neon integration: runtime role, forced RLS, and exact tenant policies pass preflight", { skip }, async () => {
-  const pool = makePool();
-  const adapter = createNeonFxReservationAdapter({ pool, maxAttempts: 1 });
+test("Neon: runtime role and exact forced-RLS policy preflight", { skip }, async () => {
+  const p = pool();
+  const adapter = createNeonFxReservationAdapter({ pool: p, maxAttempts: 1 });
+  const scope = { tenantId: "it-preflight-" + randomUUID(), accountId: "account-" + randomUUID(), operation: "reserve" };
+  const rollback = new Error("rollback preflight probe");
   try {
-    const result = await adapter.transactionRunner({
-      tenantId: "integration-preflight-" + randomUUID(),
-      accountId: "account-" + randomUUID(),
-      operation: "reserve"
-    }, async tx => {
-      const role = await tx.query("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
-      assert.equal(role.rows[0]?.rolsuper, false);
-      assert.equal(role.rows[0]?.rolbypassrls, false);
-      return "preflight-ok";
-    });
-    assert.equal(result, "preflight-ok");
+    await assert.rejects(adapter.transactionRunner(scope, async tx => {
+      const q = await tx.query("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
+      assert.equal(q.rows[0]?.rolsuper, false);
+      assert.equal(q.rows[0]?.rolbypassrls, false);
+      throw rollback;
+    }), error => error === rollback);
   } finally {
     await adapter.close();
-    await pool.end();
+    await p.end();
   }
 });
 
-test("Neon integration: two independent clients serialize account-row initialization and both roll back cleanly", { skip, timeout: 30000 }, async () => {
-  const tenantId = "integration-race-" + randomUUID();
+test("Neon: two independent clients serialize account initialization; rollback leaves no row", { skip, timeout: 30000 }, async () => {
+  const tenantId = "it-race-" + randomUUID();
   const accountId = "account-" + randomUUID();
   const scope = { tenantId, accountId, operation: "reserve" };
-  const poolA = makePool();
-  const poolB = makePool();
-  const adapterA = createNeonFxReservationAdapter({ pool: poolA, maxAttempts: 1 });
-  const adapterB = createNeonFxReservationAdapter({ pool: poolB, maxAttempts: 1 });
-  let signalStarted;
-  const started = new Promise(resolve => { signalStarted = resolve; });
-  let releaseFirst;
-  const release = new Promise(resolve => { releaseFirst = resolve; });
-  const rollbackA = new Error("intentional integration rollback A");
-  const rollbackB = new Error("intentional integration rollback B");
-
+  const pa = pool(), pb = pool();
+  const a = createNeonFxReservationAdapter({ pool: pa, maxAttempts: 1 });
+  const b = createNeonFxReservationAdapter({ pool: pb, maxAttempts: 1 });
+  let startedResolve, releaseResolve;
+  const started = new Promise(resolve => { startedResolve = resolve; });
+  const release = new Promise(resolve => { releaseResolve = resolve; });
+  const rollbackA = new Error("rollback concurrent client A");
+  const rollbackB = new Error("rollback concurrent client B");
   try {
-    const first = adapterA.transactionRunner(scope, async tx => {
-      await tx.query(
-        "INSERT INTO public.fx_account_risk_state (tenant_id, account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
-        [tenantId, accountId]
-      );
-      await tx.query(
-        "SELECT tenant_id FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2 FOR UPDATE",
-        [tenantId, accountId]
-      );
-      signalStarted();
+    const first = a.transactionRunner(scope, async tx => {
+      await tx.query("INSERT INTO public.fx_account_risk_state (tenant_id,account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [tenantId,accountId]);
+      await tx.query("SELECT tenant_id FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2 FOR UPDATE", [tenantId,accountId]);
+      startedResolve();
       await release;
       throw rollbackA;
     });
     await started;
-    const second = adapterB.transactionRunner(scope, async tx => {
-      await tx.query(
-        "INSERT INTO public.fx_account_risk_state (tenant_id, account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
-        [tenantId, accountId]
-      );
-      await tx.query(
-        "SELECT tenant_id FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2 FOR UPDATE",
-        [tenantId, accountId]
-      );
+    const second = b.transactionRunner(scope, async tx => {
+      await tx.query("INSERT INTO public.fx_account_risk_state (tenant_id,account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [tenantId,accountId]);
+      await tx.query("SELECT tenant_id FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2 FOR UPDATE", [tenantId,accountId]);
       throw rollbackB;
     });
-    await delay(150);
-    releaseFirst();
+    await wait(150);
+    releaseResolve();
     await assert.rejects(first, error => error === rollbackA);
     await assert.rejects(second, error => error === rollbackB);
-
-    const verify = await poolA.connect();
+    const verify = await pa.connect();
     try {
       await verify.query("BEGIN");
-      await verify.query(
-        "SELECT set_config('app.tenant_id',$1,true), set_config('app.account_id',$2,true)",
-        [tenantId, accountId]
-      );
-      const rows = await verify.query(
-        "SELECT count(*)::int AS count FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2",
-        [tenantId, accountId]
-      );
-      assert.equal(rows.rows[0].count, 0, "rolled-back concurrent initialization must leave no account row");
+      await verify.query("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true)",[tenantId,accountId]);
+      const q = await verify.query("SELECT count(*)::int AS count FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2",[tenantId,accountId]);
+      assert.equal(q.rows[0].count, 0);
       await verify.query("ROLLBACK");
-    } finally {
-      verify.release();
-    }
+    } finally { verify.release(); }
   } finally {
-    releaseFirst();
-    await Promise.all([adapterA.close(), adapterB.close()]);
-    await Promise.all([poolA.end(), poolB.end()]);
+    releaseResolve();
+    await Promise.all([a.close(),b.close(),pa.end(),pb.end()]);
   }
 });
 
-test("Neon integration: transaction-local tenant/account GUCs do not leak across pooled transactions", { skip }, async () => {
-  const pool = makePool();
-  const adapter = createNeonFxReservationAdapter({ pool, maxAttempts: 1 });
-  const tenantA = "integration-scope-a-" + randomUUID();
-  const accountA = "account-" + randomUUID();
-  const tenantB = "integration-scope-b-" + randomUUID();
-  const accountB = "account-" + randomUUID();
+test("Neon: transaction-local tenant/account settings are isolated between pooled commands", { skip }, async () => {
+  const p = pool();
+  const adapter = createNeonFxReservationAdapter({ pool: p, maxAttempts: 1 });
+  const cases = [
+    { tenantId: "it-scope-a-" + randomUUID(), accountId: "account-" + randomUUID() },
+    { tenantId: "it-scope-b-" + randomUUID(), accountId: "account-" + randomUUID() }
+  ];
+  const rollback = new Error("rollback scope probe");
   try {
-    const a = await adapter.transactionRunner({ tenantId: tenantA, accountId: accountA, operation: "reserve" }, async tx => {
-      const q = await tx.query("SELECT current_setting('app.tenant_id',true) AS tenant_id,current_setting('app.account_id',true) AS account_id");
-      assert.equal(q.rows[0].tenant_id, tenantA);
-      assert.equal(q.rows[0].account_id, accountA);
-      return true;
-    });
-    const b = await adapter.transactionRunner({ tenantId: tenantB, accountId: accountB, operation: "reserve" }, async tx => {
-      const q = await tx.query("SELECT current_setting('app.tenant_id',true) AS tenant_id,current_setting('app.account_id',true) AS account_id");
-      assert.equal(q.rows[0].tenant_id, tenantB);
-      assert.equal(q.rows[0].account_id, accountB);
-      return true;
-    });
-    assert.equal(a && b, true);
+    for (const scope of cases) {
+      await assert.rejects(adapter.transactionRunner({ ...scope, operation: "reserve" }, async tx => {
+        const q = await tx.query("SELECT current_setting('app.tenant_id',true) AS tenant_id,current_setting('app.account_id',true) AS account_id");
+        assert.equal(q.rows[0].tenant_id, scope.tenantId);
+        assert.equal(q.rows[0].account_id, scope.accountId);
+        throw rollback;
+      }), error => error === rollback);
+    }
   } finally {
     await adapter.close();
-    await pool.end();
+    await p.end();
   }
 });
