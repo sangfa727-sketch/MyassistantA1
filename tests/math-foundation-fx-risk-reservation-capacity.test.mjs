@@ -19,7 +19,7 @@ const base = {
 
 test("aggregates only open positions and active reservations with exact decimals", () => {
   const result = calculateFxRiskReservationCapacity(base);
-  assert.equal(result.version, "1.44.0");
+  assert.equal(result.version, "1.45.0");
   assert.equal(result.openRiskAmount, "10.1");
   assert.equal(result.reservedRiskAmount, "2.2");
   assert.equal(result.totalCommittedRiskAmount, "12.3");
