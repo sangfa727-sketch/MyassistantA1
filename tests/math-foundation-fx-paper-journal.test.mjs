@@ -26,7 +26,7 @@ test("supports multiple independent trades and leaves open positions visible", (
   const result = replayFxPaperJournal({ events: [...events, second] });
   assert.equal(result.openTradeCount, 1);
   assert.equal(result.openTrades[0].tradeId, "trade-2");
-  assert.equal(result.closedTradeCount, 0);
+  assert.equal(result.closedTradeCount, 1);
   assert.equal(result.netRealizedPnl, 7.25);
 });
 
