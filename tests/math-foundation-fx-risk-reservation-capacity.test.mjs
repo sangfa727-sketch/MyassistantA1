@@ -76,3 +76,13 @@ test("rejects malformed collections and invalid top-level records", () => {
   assert.throws(() => calculateFxRiskReservationCapacity({ ...base, reservations: null }), { code: "INVALID_FX_CAPACITY_COLLECTION" });
   assert.throws(() => calculateFxRiskReservationCapacity(null), { code: "INVALID_FX_CAPACITY_RECORD" });
 });
+
+test("rejects accessor and symbol properties without invoking getters", () => {
+  let invoked = false;
+  const position = { ...base.openPositions[0] };
+  Object.defineProperty(position, "riskAmount", { enumerable: true, get() { invoked = true; return "1"; } });
+  assert.throws(() => calculateFxRiskReservationCapacity({ ...base, openPositions: [position] }), { code: "INVALID_FX_CAPACITY_RECORD" });
+  assert.equal(invoked, false);
+  const symbolRecord = { ...base.reservations[0], [Symbol("hidden")]: true };
+  assert.throws(() => calculateFxRiskReservationCapacity({ ...base, reservations: [symbolRecord] }), { code: "INVALID_FX_CAPACITY_RECORD" });
+});
