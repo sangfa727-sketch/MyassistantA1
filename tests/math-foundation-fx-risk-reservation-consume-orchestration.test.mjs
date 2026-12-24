@@ -25,11 +25,14 @@ function setup(overrides = {}) {
     positionId: "paper-01", positionPayload: { ...approvedPosition },
     transactionRunner: async (_scope, work) => {
       events.push("begin");
+      const before = { ...state };
       try {
         const result = await work({ tx: true });
         events.push("commit");
         return result;
       } catch (error) {
+        state.reservation = before.reservation;
+        state.position = before.position;
         events.push("rollback");
         throw error;
       }
@@ -177,7 +180,7 @@ test("rolls back paper-position creation when reservation update fails", async (
     }
   });
   await assert.rejects(runFxRiskReservationConsumeCommand(input), /reservation update failed/);
-  assert.equal(state.position.positionId, "paper-01");
+  assert.equal(state.position, null);
   assert.equal(state.reservation.status, "ACTIVE");
   assert.deepEqual(events, [
     "begin", "lookup-idempotency", "load-reservation",
