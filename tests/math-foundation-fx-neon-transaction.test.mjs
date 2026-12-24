@@ -87,7 +87,7 @@ test("does not retry permanent errors", async () => {
     return undefined;
   });
   const adapter = createNeonFxReservationAdapter({
-    pool: { async connect() { connects += 1; return mock.pool.connect(); }
+    pool: { async connect() { connects += 1; return mock.pool.connect(); } }
   });
   await assert.rejects(adapter.transactionRunner(scope, async () => null), /permission denied/);
   assert.equal(connects, 1);
