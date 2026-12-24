@@ -10,7 +10,7 @@ const candles = Array.from({ length: 80 }, (_, i) => {
 
 test("Ichimoku calculates five lines and separates projected from historical cloud", () => {
   const result = calculateIchimoku({ candles, conversionPeriod: 3, basePeriod: 5, spanBPeriod: 7, displacement: 2, precision: 4 });
-  assert.equal(MATH_FOUNDATION_VERSION, "1.47.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.48.0");
   assert.equal(result.indicator, "Ichimoku Kinko Hyo");
   assert.equal(result.tenkanSen, "178");
   assert.equal(result.kijunSen, "177");
