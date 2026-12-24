@@ -4,7 +4,7 @@ import { replayFxPaperJournal } from "../lib/math-foundation/fx-paper-journal.mj
 
 const events = [
   { eventId: "evt-1", tradeId: "trade-1", sequence: 1, timestamp: "2026-01-01T00:00:00Z", type: "trade-opened", payload: { direction: "long", symbol: "EURUSD", quantity: "1000", entryPrice: "1.1000", stopPrice: "1.0950", targetPrice: "1.1100", initialRiskCash: "5" } },
-  { eventId: "evt-2", tradeId: "trade-1", sequence: 2, timestamp: "2026-01-01T00:01:00Z", type: "trade-updated", payload: { stopPrice: "1.1010" } },
+  { eventId: "evt-2", tradeId: "trade-1", sequence: 2, timestamp: "2026-01-01T00:01:00Z", type: "trade-updated", payload: { stopPrice: "1.0960" } },
   { eventId: "evt-3", tradeId: "trade-1", sequence: 3, timestamp: "2026-01-01T00:02:00Z", type: "trade-closed", payload: { exitPrice: "1.1080", netPnl: "7.25", exitReason: "take-profit" } }
 ];
 
@@ -15,7 +15,7 @@ test("replays open-update-close lifecycle into immutable trade views", () => {
   assert.equal(result.tradeCount, 1);
   assert.equal(result.openTradeCount, 0);
   assert.equal(result.closedTradeCount, 1);
-  assert.equal(result.closedTrades[0].stopPrice, 1.101);
+  assert.equal(result.closedTrades[0].stopPrice, 1.096);
   assert.equal(result.closedTrades[0].netPnl, 7.25);
   assert.equal(result.netRealizedPnl, 7.25);
   assert.ok(Object.isFrozen(result) && Object.isFrozen(result.trades[0]) && Object.isFrozen(result.events[0].payload));
