@@ -35,7 +35,7 @@ const input = {
 
 test("replays only the forward window using frozen parameters and explicit costs", () => {
   const result = evaluateFxForwardValidation(input);
-  assert.equal(result.version, "1.39.0");
+  assert.equal(result.version, "1.38.0");
   assert.equal(result.method, "frozen-parameter-chronological-forward-ohlc-paper-replay");
   assert.equal(result.status, "sample-qualified");
   assert.equal(result.forwardCandleCount, 8);
