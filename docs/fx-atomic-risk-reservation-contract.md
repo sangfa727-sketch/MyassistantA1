@@ -79,6 +79,20 @@ A check performed outside the transaction followed by a later reservation insert
 - Idempotency retention must be at least as long as the reservation/audit retention period; do not expire keys while a reservation can still be active or retried.
 - A transport timeout is an unknown outcome, not proof of rollback. Resolve by idempotency lookup.
 
+### Canonical request encoding used by the Math Foundation core
+
+The provider-neutral canonicalizer defines the request bytes to be hashed as follows:
+
+- Accept only JSON-compatible null, booleans, strings, safe-integer numbers, arrays, and plain objects. Monetary/decimal values must be decimal strings; floating-point numbers are rejected.
+- Normalize string values and object keys to Unicode NFC. Reject object-key collisions after normalization.
+- Sort object keys by JavaScript UTF-16 code-unit ordering; preserve array order. Preserve explicit null values.
+- Reject undefined values, sparse arrays, symbols, accessors/getters, non-enumerable properties, custom array properties, cycles, and non-plain objects.
+- Enforce bounded input: maximum nesting depth 32, 10,000 visited nodes, 1,000 array elements, 256 object keys, 8,192 UTF-16 code units per string, and 65,536 UTF-16 code units in serialized canonical JSON.
+- Serialize the normalized value with JSON.stringify. The trusted server computes SHA-256 over the UTF-8 bytes of this exact canonical JSON and stores the lowercase 64-character hexadecimal digest. Never trust a digest supplied by the client.
+- The canonicalizer intentionally does not calculate a cryptographic digest itself; the trusted runtime owns hashing and must use the exact UTF-8 encoding above.
+
+The pure idempotency resolver scopes identity by tenant, account, operation, and caller key. A matching digest replays the stored result; a different digest conflicts. Persistence must enforce a unique constraint over those four scope columns and resolve concurrent insert races transactionally. The resolver alone does not provide persistence or cross-process deduplication.
+
 ## 6. Expiry, release, and cleanup
 
 - Expiry is assigned by the server from a bounded policy; clients cannot choose arbitrary TTLs or extend deadlines.

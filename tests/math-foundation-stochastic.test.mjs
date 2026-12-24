@@ -13,7 +13,7 @@ const candles = [
 
 test("Stochastic calculates raw %K, smoothed %K and %D with bounded rolling windows", () => {
   const result = calculateStochastic({ candles, kPeriod: 3, smoothKPeriod: 2, dPeriod: 2, precision: 6 });
-  assert.equal(MATH_FOUNDATION_VERSION, "1.42.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.43.0");
   assert.equal(result.indicator, "Stochastic Oscillator");
   assert.equal(result.series[0].index, 4);
   assert.equal(result.series.length, 2);
