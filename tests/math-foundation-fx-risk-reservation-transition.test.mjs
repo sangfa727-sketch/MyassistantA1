@@ -70,3 +70,61 @@ test("rejects malformed records, unknown fields and invalid actions", () => {
   assert.throws(() => run({ positionId: undefined }), { code: "INVALID_FX_RESERVATION_POSITION" });
   assert.throws(() => run({ reservation: { ...reservation, version: Number.MAX_SAFE_INTEGER }, expectedVersion: Number.MAX_SAFE_INTEGER }), { code: "FX_RESERVATION_VERSION_OVERFLOW" });
 });
+
+test("rejects input accessors without invoking getters", () => {
+  let invoked = false;
+  const input = {
+    reservation, expectedAccountId: "acct-01", expectedVersion: 4,
+    action: "consume", nowMs: 4000, positionId: "paper-01"
+  };
+  Object.defineProperty(input, "expectedAccountId", {
+    enumerable: true, get() { invoked = true; return "acct-01"; }
+  });
+  assert.throws(() => evaluateFxRiskReservationTransition(input), {
+    code: "INVALID_FX_RESERVATION_TRANSITION_INPUT"
+  });
+  assert.equal(invoked, false);
+});
+
+test("rejects reservation accessors, symbols, and non-enumerable properties", () => {
+  let invoked = false;
+  const accessorReservation = { ...reservation };
+  Object.defineProperty(accessorReservation, "status", {
+    enumerable: true, get() { invoked = true; return "ACTIVE"; }
+  });
+  assert.throws(() => run({ reservation: accessorReservation }), {
+    code: "INVALID_FX_RESERVATION_RECORD"
+  });
+  assert.equal(invoked, false);
+
+  const symbolReservation = { ...reservation, [Symbol("hidden")]: true };
+  assert.throws(() => run({ reservation: symbolReservation }), {
+    code: "INVALID_FX_RESERVATION_RECORD"
+  });
+
+  const hiddenReservation = { ...reservation };
+  Object.defineProperty(hiddenReservation, "hidden", { value: true });
+  assert.throws(() => run({ reservation: hiddenReservation }), {
+    code: "INVALID_FX_RESERVATION_RECORD"
+  });
+});
+
+test("rejects symbol and non-enumerable properties on the outer input", () => {
+  const symbolInput = {
+    reservation, expectedAccountId: "acct-01", expectedVersion: 4,
+    action: "consume", nowMs: 4000, positionId: "paper-01",
+    [Symbol("hidden")]: true
+  };
+  assert.throws(() => evaluateFxRiskReservationTransition(symbolInput), {
+    code: "INVALID_FX_RESERVATION_TRANSITION_INPUT"
+  });
+
+  const hiddenInput = {
+    reservation, expectedAccountId: "acct-01", expectedVersion: 4,
+    action: "consume", nowMs: 4000, positionId: "paper-01"
+  };
+  Object.defineProperty(hiddenInput, "hidden", { value: true });
+  assert.throws(() => evaluateFxRiskReservationTransition(hiddenInput), {
+    code: "INVALID_FX_RESERVATION_TRANSITION_INPUT"
+  });
+});
