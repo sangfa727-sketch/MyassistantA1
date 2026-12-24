@@ -16,7 +16,7 @@ const run = (overrides = {}) => {
 
 test("consumes an active reservation into one paper position and increments version", () => {
   const result = run();
-  assert.equal(MATH_FOUNDATION_VERSION, "1.46.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.47.0");
   assert.equal(result.version, "1.44.0");
   assert.equal(result.changed, true);
   assert.deepEqual(result.reservation, { ...reservation, status: "CONSUMED", version: 5, positionId: "paper-01" });
