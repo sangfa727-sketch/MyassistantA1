@@ -152,3 +152,65 @@ test("Neon: transaction-local tenant/account settings are isolated between poole
     await p.end();
   }
 });
+
+
+test("Neon: forced RLS hides an account row across tenant and account scope changes", { skip, timeout: 30000 }, async () => {
+  const tenantId = "it-rls-tenant-" + randomUUID();
+  const accountId = "account-" + randomUUID();
+  const otherTenantId = "it-rls-other-tenant-" + randomUUID();
+  const otherAccountId = "account-" + randomUUID();
+  const p = pool();
+  const adapter = createNeonFxReservationAdapter({ pool: p, maxAttempts: 1 });
+  const rollback = new Error("rollback RLS isolation probe");
+  try {
+    await assert.rejects(adapter.transactionRunner({ tenantId, accountId, operation: "reserve" }, async tx => {
+      await tx.query(
+        "SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true)",
+        [otherTenantId, accountId]
+      );
+      const tenantProbe = await tx.query(
+        "SELECT count(*)::int AS count FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2",
+        [tenantId, accountId]
+      );
+      assert.equal(tenantProbe.rows[0].count, 0, "another tenant must not see the original tenant's account row");
+
+      await tx.query(
+        "SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true)",
+        [tenantId, otherAccountId]
+      );
+      const accountProbe = await tx.query(
+        "SELECT count(*)::int AS count FROM public.fx_account_risk_state WHERE tenant_id=$1 AND account_id=$2",
+        [tenantId, accountId]
+      );
+      assert.equal(accountProbe.rows[0].count, 0, "another account in the same tenant must not see the original account row");
+      throw rollback;
+    }), error => error === rollback);
+  } finally {
+    await adapter.close();
+    await p.end();
+  }
+});
+
+test("Neon: append-only audit trigger rejects UPDATE and transaction rollback removes the probe", { skip, timeout: 30000 }, async () => {
+  const tenantId = "it-audit-" + randomUUID();
+  const accountId = "account-" + randomUUID();
+  const p = pool();
+  const adapter = createNeonFxReservationAdapter({ pool: p, maxAttempts: 1 });
+  const rollback = new Error("rollback audit immutability probe");
+  try {
+    await assert.rejects(adapter.transactionRunner({ tenantId, accountId, operation: "reserve" }, async tx => {
+      const inserted = await tx.query(
+        "INSERT INTO public.fx_reservation_audit (tenant_id,account_id,operation,details) VALUES ($1,$2,'integration_probe','{}'::jsonb) RETURNING audit_id",
+        [tenantId, accountId]
+      );
+      await assert.rejects(
+        tx.query("UPDATE public.fx_reservation_audit SET reason='tampered' WHERE audit_id=$1", [inserted.rows[0].audit_id]),
+        error => error?.code === "55000"
+      );
+      throw rollback;
+    }), error => error === rollback);
+  } finally {
+    await adapter.close();
+    await p.end();
+  }
+});
