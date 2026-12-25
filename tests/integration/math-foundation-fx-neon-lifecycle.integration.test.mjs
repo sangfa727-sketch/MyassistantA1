@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { Pool } from "@neondatabase/serverless";
+import { createNeonFxReservationDomainAdapter } from "../../lib/math-foundation/adapters/neon/fx-reservation-adapter.mjs";
+
+// This suite intentionally writes durable fixtures and append-only audit rows.
+// It uses the existing disposable a1-fx-reservation-dev branch and least-privilege role.
+// Every test creates a unique tenant/account scope; never point FX_DATABASE_URL at production.
+const connectionString = process.env.FX_DATABASE_URL;
+const allowedHosts = new Set(["ep-square-butterfly-b4a4ju04.c-6.us-east-2.aws.neon.tech","ep-square-butterfly-b4a4ju04-pooler.c-6.us-east-2.aws.neon.tech"]);
+let target;
+try {
+  if (connectionString) {
+    const u = new URL(connectionString);
+    target = { protocol:u.protocol, host:u.hostname, user:decodeURIComponent(u.username), database:decodeURIComponent(u.pathname.slice(1)) };
+  }
+} catch { /* fail closed in the target guard */ }
+const targetOk = ["postgres:","postgresql:"].includes(target?.protocol) &&
+  allowedHosts.has(target.host) && target.user === "a1_fx_runtime_dev" && target.database === "neondb";
+const enabled = Boolean(connectionString) && targetOk;
+const skip = enabled ? false : "FX_DATABASE_URL is absent or not pinned to the disposable reservation development endpoint/runtime role.";
+const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const makeScope = () => ({ tenantId:"it-lifecycle-"+randomUUID(), accountId:"acct-"+randomUUID() });
+const makePolicy = () => ({
+  accountCurrency:"USD", riskAmountsCurrency:"USD",
+  riskGate:{status:"clear",allowNewTrades:true},
+  proposedRiskAmount:"10", maxAggregateRiskAmount:"100", maxOpenPositions:10,
+  maxSnapshotAgeMs:10000,
+  approvedPosition:{symbol:"EURUSD",direction:"long",quantity:"1000",entryPrice:"1.10000",stopPrice:"1.09000",targetPrice:"1.12000"}
+});
+function makeAdapter(ttl=30000) {
+  return createNeonFxReservationDomainAdapter({
+    connectionString, max:6, maxAttempts:5, reservationTtlMs:ttl,
+    loadAdmissionPolicy:async () => makePolicy()
+  });
+}
+async function reserve(adapter,scope,key="reserve-"+randomUUID(),request={symbol:"EURUSD",risk:"10"}) {
+  return adapter.reserve({...scope,idempotencyKey:key,requestDigest:digest(request),request});
+}
+// The domain adapter deliberately exposes commands only; inspect persisted state
+// through an independent least-privilege pool with transaction-local RLS scope.
+async function readScoped(scope, sql, params) {
+  const pool = new Pool({ connectionString, max: 1 });
+  const client = await pool.connect();
+  let began = false;
+  try {
+    await client.query("BEGIN"); began = true;
+    await client.query("SELECT set_config('app.tenant_id',$1,true), set_config('app.account_id',$2,true)",[scope.tenantId,scope.accountId]);
+    const result = await client.query(sql,params);
+    await client.query("ROLLBACK"); began = false;
+    return result.rows;
+  } finally {
+    if (began) { try { await client.query("ROLLBACK"); } catch {} }
+    client.release();
+    await pool.end();
+  }
+}
+test("Neon lifecycle connection is pinned to disposable reservation branch and least-privilege role", {
+  skip: connectionString ? false : "Live lifecycle tests are opt-in until FX_DATABASE_URL is configured."
+}, () => {
+  assert.ok(["postgres:","postgresql:"].includes(target?.protocol),"PostgreSQL protocol required");
+  assert.equal(allowedHosts.has(target?.host),true,"must use exact a1-fx-reservation-dev direct or pooler endpoint");
+  assert.equal(target?.user,"a1_fx_runtime_dev");
+  assert.equal(target?.database,"neondb");
+});
+
+test("reserve: concurrent risk-limit admissions serialize and only one reservation is admitted", {skip,timeout:60000}, async()=>{
+  const adapter=makeAdapter(); const scope=makeScope();
+  try {
+    const policy=makePolicy(); policy.proposedRiskAmount="10"; policy.maxAggregateRiskAmount="15";
+    const limited=createNeonFxReservationDomainAdapter({
+      connectionString,max:6,maxAttempts:5,reservationTtlMs:30000,
+      loadAdmissionPolicy:async()=>policy
+    });
+    try {
+      const outcomes=await Promise.all([
+        reserve(limited,scope,"reserve-race-a",{trade:"A"}),
+        reserve(limited,scope,"reserve-race-b",{trade:"B"})
+      ]);
+      assert.deepEqual(outcomes.map(x=>x.decision).sort(),["deny","reserved"]);
+      const rows=await readScoped(scope,"SELECT count(*)::int AS count FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2 AND status='ACTIVE'",[scope.tenantId,scope.accountId]);
+      const state=rows[0].count;
+      assert.equal(state,1);
+    } finally { await limited.close(); }
+  } finally { await adapter.close(); }
+});
+
+test("reserve: matching idempotency request replays the durable outcome without a second reservation", {skip,timeout:60000},async()=>{
+  const adapter=makeAdapter(); const scope=makeScope(); const request={symbol:"EURUSD",risk:"10"}; const key="reserve-replay-"+randomUUID();
+  try {
+    const first=await reserve(adapter,scope,key,request);
+    const replay=await reserve(adapter,scope,key,request);
+    assert.equal(first.decision,"reserved");
+    assert.equal(replay.decision,"replay");
+    const rows=await readScoped(scope,"SELECT count(*)::int AS count FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2",[scope.tenantId,scope.accountId]);
+    const count=rows[0].count;
+    assert.equal(count,1);
+  } finally { await adapter.close(); }
+});
+
+test("consume: reservation, paper position, idempotency outcome and audit transition commit atomically", {skip,timeout:60000},async()=>{
+  const adapter=makeAdapter(); const scope=makeScope();
+  try {
+    const created=await reserve(adapter,scope);
+    assert.equal(created.decision,"reserved");
+    const reservation=created.reservation;
+    const payload=reservation.approvedPosition;
+    const command={...scope,idempotencyKey:"consume-"+randomUUID(),requestDigest:digest({reservationId:reservation.reservationId,payload}),reservationId:reservation.reservationId,expectedVersion:reservation.version,positionId:"paper-"+randomUUID(),positionPayload:payload};
+    const result=await adapter.consume(command);
+    assert.equal(result.decision,"consumed");
+    assert.equal(result.position.reservationId,reservation.reservationId);
+    const replay=await adapter.consume(command);
+    assert.equal(replay.decision,"replay");
+    const integrityRows=await readScoped(scope,`SELECT r.status,r.version,r.consumed_position_id,
+      (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
+      (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='consumed') AS audits
+      FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,[scope.tenantId,scope.accountId,reservation.reservationId]);
+    const integrity=integrityRows[0];
+    assert.equal(integrity.status,"CONSUMED"); assert.equal(Number(integrity.version),1);
+    assert.equal(integrity.positions,1); assert.equal(integrity.audits,1);
+    assert.equal(integrity.consumed_position_id,command.positionId);
+  } finally { await adapter.close(); }
+});
+
+test("consume versus release: one terminal transition wins and no duplicate paper position is created", {skip,timeout:60000},async()=>{
+  const adapter=makeAdapter(); const scope=makeScope();
+  try {
+    const created=await reserve(adapter,scope); const r=created.reservation;
+    const consumeCommand={...scope,idempotencyKey:"consume-race-"+randomUUID(),requestDigest:digest("consume"),reservationId:r.reservationId,expectedVersion:r.version,positionId:"paper-"+randomUUID(),positionPayload:r.approvedPosition};
+    const releaseCommand={...scope,idempotencyKey:"release-race-"+randomUUID(),requestDigest:digest("release"),reservationId:r.reservationId,expectedVersion:r.version};
+    const outcomes=await Promise.allSettled([adapter.consume(consumeCommand),adapter.release(releaseCommand)]);
+    assert.equal(outcomes.filter(x=>x.status==="fulfilled").length,1);
+    assert.equal(outcomes.filter(x=>x.status==="rejected").length,1);
+    const stateRows=await readScoped(scope,`SELECT r.status,(SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions
+      FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,[scope.tenantId,scope.accountId,r.reservationId]);
+    const state=stateRows[0];
+    assert.ok(["CONSUMED","RELEASED"].includes(state.status));
+    assert.equal(state.positions,state.status==="CONSUMED"?1:0);
+  } finally { await adapter.close(); }
+});
+
+test("expiry: expired reservation cannot be consumed and worker records one terminal expiry", {skip,timeout:60000},async()=>{
+  const adapter=makeAdapter(1000); const scope=makeScope();
+  try {
+    const created=await reserve(adapter,scope); const r=created.reservation;
+    await wait(1250);
+    const result=await adapter.expire({...scope,idempotencyKey:"expire-"+randomUUID(),requestDigest:digest("expire"),batchSize:10});
+    assert.equal(result.decision,"processed"); assert.equal(result.expiredCount,1);
+    await assert.rejects(adapter.consume({...scope,idempotencyKey:"consume-expired-"+randomUUID(),requestDigest:digest("consume-expired"),reservationId:r.reservationId,expectedVersion:r.version,positionId:"paper-"+randomUUID(),positionPayload:r.approvedPosition}),{code:"FX_RESERVATION_TERMINAL_CONFLICT"});
+    const stateRows=await readScoped(scope,"SELECT r.status,r.version,(SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,(SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='expire') AS audits FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3",[scope.tenantId,scope.accountId,r.reservationId]);
+    const state=stateRows[0];
+    assert.equal(state.status,"EXPIRED"); assert.equal(Number(state.version),1); assert.equal(state.positions,0); assert.equal(state.audits,1);
+  } finally { await adapter.close(); }
+});
