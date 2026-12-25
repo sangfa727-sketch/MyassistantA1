@@ -179,20 +179,28 @@ test("expiry: expired reservation cannot be consumed and worker records one term
 });
 
 
-test("reserve: unknown commit response is recovered by same-key durable idempotency replay", {skip,timeout:60000},async()=>{
-  const pool=poolWithCommitResponseLoss();
-  const adapter=makeAdapter(30000,pool);
+test("reserve: unknown commit response is recovered after adapter and pool restart", {skip,timeout:60000},async()=>{
+  const firstPool=poolWithCommitResponseLoss();
+  const firstAdapter=makeAdapter(30000,firstPool);
   const scope=makeScope();
   const request={symbol:"EURUSD",risk:"10"};
-  const key="reserve-unknown-commit-"+randomUUID();
+  const key="reserve-unknown-commit-restart-"+randomUUID();
   try {
     await assert.rejects(
-      reserve(adapter,scope,key,request),
+      reserve(firstAdapter,scope,key,request),
       error=>error?.code==="ECONNRESET"
     );
-    // The first COMMIT reached PostgreSQL; only its response was lost.
-    // Retrying the exact command must resolve the unknown outcome, not duplicate it.
-    const replay=await reserve(adapter,scope,key,request);
+  } finally {
+    // Dispose the original adapter and every pooled connection before recovery.
+    await firstAdapter.close();
+    await firstPool.end();
+  }
+
+  // A fresh adapter creates a new Pool and has no in-memory state from the
+  // failed request. Recovery must therefore come only from durable DB records.
+  const restartedAdapter=makeAdapter();
+  try {
+    const replay=await reserve(restartedAdapter,scope,key,request);
     assert.equal(replay.decision,"replay");
     const rows=await readScoped(scope,`SELECT
       (SELECT count(*)::int FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2) AS reservations,
@@ -200,7 +208,6 @@ test("reserve: unknown commit response is recovered by same-key durable idempote
     assert.equal(rows[0].reservations,1);
     assert.equal(rows[0].idempotency_records,1);
   } finally {
-    await adapter.close();
-    await pool.end();
+    await restartedAdapter.close();
   }
 });
