@@ -30,11 +30,34 @@ const makePolicy = () => ({
   maxSnapshotAgeMs:10000,
   approvedPosition:{symbol:"EURUSD",direction:"long",quantity:"1000",entryPrice:"1.10000",stopPrice:"1.09000",targetPrice:"1.12000"}
 });
-function makeAdapter(ttl=30000) {
+function makeAdapter(ttl=30000, pool) {
   return createNeonFxReservationDomainAdapter({
-    connectionString, max:6, maxAttempts:5, reservationTtlMs:ttl,
+    connectionString, pool, max:6, maxAttempts:5, reservationTtlMs:ttl,
     loadAdmissionPolicy:async () => makePolicy()
   });
+}
+function poolWithCommitResponseLoss() {
+  const realPool = new Pool({ connectionString, max:6 });
+  let loseNextCommit = true;
+  return {
+    async connect() {
+      const client = await realPool.connect();
+      return {
+        async query(sql, params) {
+          const result = await client.query(sql, params);
+          if (loseNextCommit && String(sql).trim().toUpperCase() === "COMMIT") {
+            loseNextCommit = false;
+            const error = new Error("Simulated transport loss after PostgreSQL committed.");
+            error.code = "ECONNRESET";
+            throw error;
+          }
+          return result;
+        },
+        release: (...args) => client.release(...args)
+      };
+    },
+    end: () => realPool.end()
+  };
 }
 async function reserve(adapter,scope,key="reserve-"+randomUUID(),request={symbol:"EURUSD",risk:"10"}) {
   return adapter.reserve({...scope,idempotencyKey:key,requestDigest:digest(request),request});
@@ -153,4 +176,31 @@ test("expiry: expired reservation cannot be consumed and worker records one term
     const state=stateRows[0];
     assert.equal(state.status,"EXPIRED"); assert.equal(Number(state.version),1); assert.equal(state.positions,0); assert.equal(state.audits,1);
   } finally { await adapter.close(); }
+});
+
+
+test("reserve: unknown commit response is recovered by same-key durable idempotency replay", {skip,timeout:60000},async()=>{
+  const pool=poolWithCommitResponseLoss();
+  const adapter=makeAdapter(30000,pool);
+  const scope=makeScope();
+  const request={symbol:"EURUSD",risk:"10"};
+  const key="reserve-unknown-commit-"+randomUUID();
+  try {
+    await assert.rejects(
+      reserve(adapter,scope,key,request),
+      error=>error?.code==="ECONNRESET"
+    );
+    // The first COMMIT reached PostgreSQL; only its response was lost.
+    // Retrying the exact command must resolve the unknown outcome, not duplicate it.
+    const replay=await reserve(adapter,scope,key,request);
+    assert.equal(replay.decision,"replay");
+    const rows=await readScoped(scope,`SELECT
+      (SELECT count(*)::int FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2) AS reservations,
+      (SELECT count(*)::int FROM public.fx_reservation_idempotency WHERE tenant_id=$1 AND account_id=$2 AND operation='reserve' AND idempotency_key=$3) AS idempotency_records`,[scope.tenantId,scope.accountId,key]);
+    assert.equal(rows[0].reservations,1);
+    assert.equal(rows[0].idempotency_records,1);
+  } finally {
+    await adapter.close();
+    await pool.end();
+  }
 });
