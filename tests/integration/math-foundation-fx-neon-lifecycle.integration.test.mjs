@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { Pool } from "@neondatabase/serverless";
 import { createNeonFxReservationDomainAdapter } from "../../lib/math-foundation/adapters/neon/fx-reservation-adapter.mjs";
 
 // This suite intentionally writes durable fixtures and append-only audit rows.
@@ -37,6 +38,24 @@ function makeAdapter(ttl=30000) {
 async function reserve(adapter,scope,key="reserve-"+randomUUID(),request={symbol:"EURUSD",risk:"10"}) {
   return adapter.reserve({...scope,idempotencyKey:key,requestDigest:digest(request),request});
 }
+// The domain adapter deliberately exposes commands only; inspect persisted state
+// through an independent least-privilege pool with transaction-local RLS scope.
+async function readScoped(scope, sql, params) {
+  const pool = new Pool({ connectionString, max: 1 });
+  const client = await pool.connect();
+  let began = false;
+  try {
+    await client.query("BEGIN"); began = true;
+    await client.query("SELECT set_config('app.tenant_id',$1,true), set_config('app.account_id',$2,true)",[scope.tenantId,scope.accountId]);
+    const result = await client.query(sql,params);
+    await client.query("ROLLBACK"); began = false;
+    return result.rows;
+  } finally {
+    if (began) { try { await client.query("ROLLBACK"); } catch {} }
+    client.release();
+    await pool.end();
+  }
+}
 test("Neon lifecycle connection is pinned to dedicated branch and least-privilege role", {
   skip: connectionString ? false : "Live lifecycle tests are opt-in until FX_LIFECYCLE_DATABASE_URL is configured."
 }, () => {
@@ -60,10 +79,8 @@ test("reserve: concurrent risk-limit admissions serialize and only one reservati
         reserve(limited,scope,"reserve-race-b",{trade:"B"})
       ]);
       assert.deepEqual(outcomes.map(x=>x.decision).sort(),["deny","reserved"]);
-      const state=await limited.transactionRunner({...scope,operation:"reserve",idempotencyKey:"count-"+randomUUID(),requestDigest:digest(scope)},async tx=>{
-        const q=await tx.query("SELECT count(*)::int AS count FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2 AND status='ACTIVE'",[scope.tenantId,scope.accountId]);
-        return q.rows[0].count;
-      });
+      const rows=await readScoped(scope,"SELECT count(*)::int AS count FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2 AND status='ACTIVE'",[scope.tenantId,scope.accountId]);
+      const state=rows[0].count;
       assert.equal(state,1);
     } finally { await limited.close(); }
   } finally { await adapter.close(); }
@@ -76,10 +93,8 @@ test("reserve: matching idempotency request replays the durable outcome without 
     const replay=await reserve(adapter,scope,key,request);
     assert.equal(first.decision,"reserved");
     assert.equal(replay.decision,"replay");
-    const count=await adapter.transactionRunner({...scope,operation:"reserve",idempotencyKey:"count-"+randomUUID(),requestDigest:digest(scope)},async tx=>{
-      const q=await tx.query("SELECT count(*)::int AS count FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2",[scope.tenantId,scope.accountId]);
-      return q.rows[0].count;
-    });
+    const rows=await readScoped(scope,"SELECT count(*)::int AS count FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2",[scope.tenantId,scope.accountId]);
+    const count=rows[0].count;
     assert.equal(count,1);
   } finally { await adapter.close(); }
 });
@@ -97,14 +112,11 @@ test("consume: reservation, paper position, idempotency outcome and audit transi
     assert.equal(result.position.reservationId,reservation.reservationId);
     const replay=await adapter.consume(command);
     assert.equal(replay.decision,"replay");
-    const integrity=await adapter.transactionRunner({...scope,operation:"reserve",idempotencyKey:"verify-"+randomUUID(),requestDigest:digest(scope)},async tx=>{
-      const q=await tx.query(`SELECT r.status,r.version,r.consumed_position_id,
-        (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
-        (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='consumed') AS audits
-        FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,
-        [scope.tenantId,scope.accountId,reservation.reservationId]);
-      return q.rows[0];
-    });
+    const integrityRows=await readScoped(scope,`SELECT r.status,r.version,r.consumed_position_id,
+      (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
+      (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='consumed') AS audits
+      FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,[scope.tenantId,scope.accountId,reservation.reservationId]);
+    const integrity=integrityRows[0];
     assert.equal(integrity.status,"CONSUMED"); assert.equal(Number(integrity.version),1);
     assert.equal(integrity.positions,1); assert.equal(integrity.audits,1);
     assert.equal(integrity.consumed_position_id,command.positionId);
@@ -120,11 +132,9 @@ test("consume versus release: one terminal transition wins and no duplicate pape
     const outcomes=await Promise.allSettled([adapter.consume(consumeCommand),adapter.release(releaseCommand)]);
     assert.equal(outcomes.filter(x=>x.status==="fulfilled").length,1);
     assert.equal(outcomes.filter(x=>x.status==="rejected").length,1);
-    const state=await adapter.transactionRunner({...scope,operation:"reserve",idempotencyKey:"verify-"+randomUUID(),requestDigest:digest(scope)},async tx=>{
-      const q=await tx.query(`SELECT r.status,(SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions
-        FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,[scope.tenantId,scope.accountId,r.reservationId]);
-      return q.rows[0];
-    });
+    const stateRows=await readScoped(scope,`SELECT r.status,(SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions
+      FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,[scope.tenantId,scope.accountId,r.reservationId]);
+    const state=stateRows[0];
     assert.ok(["CONSUMED","RELEASED"].includes(state.status));
     assert.equal(state.positions,state.status==="CONSUMED"?1:0);
   } finally { await adapter.close(); }
@@ -138,10 +148,8 @@ test("expiry: expired reservation cannot be consumed and worker records one term
     const result=await adapter.expire({...scope,idempotencyKey:"expire-"+randomUUID(),requestDigest:digest("expire"),batchSize:10});
     assert.equal(result.decision,"processed"); assert.equal(result.expiredCount,1);
     await assert.rejects(adapter.consume({...scope,idempotencyKey:"consume-expired-"+randomUUID(),requestDigest:digest("consume-expired"),reservationId:r.reservationId,expectedVersion:r.version,positionId:"paper-"+randomUUID(),positionPayload:r.approvedPosition}),{code:"FX_RESERVATION_TERMINAL_CONFLICT"});
-    const state=await adapter.transactionRunner({...scope,operation:"reserve",idempotencyKey:"verify-"+randomUUID(),requestDigest:digest(scope)},async tx=>{
-      const q=await tx.query("SELECT status,version,(SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,(SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='expired') AS audits FROM public.fx_risk_reservations r WHERE tenant_id=$1 AND account_id=$2 AND reservation_id=$3",[scope.tenantId,scope.accountId,r.reservationId]);
-      return q.rows[0];
-    });
+    const stateRows=await readScoped(scope,"SELECT r.status,r.version,(SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,(SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='expire') AS audits FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3",[scope.tenantId,scope.accountId,r.reservationId]);
+    const state=stateRows[0];
     assert.equal(state.status,"EXPIRED"); assert.equal(Number(state.version),1); assert.equal(state.positions,0); assert.equal(state.audits,1);
   } finally { await adapter.close(); }
 });
