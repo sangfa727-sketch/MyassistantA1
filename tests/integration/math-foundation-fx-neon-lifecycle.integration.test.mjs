@@ -286,3 +286,81 @@ test("consume: unknown commit response recovers across an actual OS process rest
   assert.equal(rows[0].idempotency_records,1);
   assert.equal(rows[0].consume_audits,1);
 });
+
+
+test("release: unknown commit response recovers across an actual OS process restart", {skip,timeout:120000},async()=>{
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const { fileURLToPath } = await import("node:url");
+  const execFileAsync=promisify(execFile);
+  const scope=makeScope();
+  const seedAdapter=makeAdapter();
+  let reservation;
+  try {
+    const created=await reserve(seedAdapter,scope);
+    assert.equal(created.decision,"reserved");
+    reservation=created.reservation;
+  } finally {
+    await seedAdapter.close();
+  }
+
+  const key="release-os-process-recovery-"+randomUUID();
+  const command={scope,request:{reservationId:reservation.reservationId},key,reservationId:reservation.reservationId,expectedVersion:reservation.version};
+  const helper=fileURLToPath(new URL("./helpers/fx-neon-process-recovery-child.mjs",import.meta.url));
+  const env={...process.env,FX_PROCESS_RECOVERY_COMMAND:JSON.stringify(command)};
+
+  await execFileAsync(process.execPath,[helper,"release-commit-loss"],{env,timeout:60000});
+  await execFileAsync(process.execPath,[helper,"release-recover"],{env,timeout:60000});
+
+  const rows=await readScoped(scope,`SELECT r.status,r.version,
+    (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
+    (SELECT count(*)::int FROM public.fx_reservation_idempotency i WHERE i.tenant_id=r.tenant_id AND i.account_id=r.account_id AND i.operation='release' AND i.idempotency_key=$4) AS idempotency_records,
+    (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='released') AS release_audits
+    FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,
+    [scope.tenantId,scope.accountId,reservation.reservationId,key]);
+  assert.equal(rows[0].status,"RELEASED");
+  assert.equal(Number(rows[0].version),1);
+  assert.equal(rows[0].positions,0);
+  assert.equal(rows[0].idempotency_records,1);
+  assert.equal(rows[0].release_audits,1);
+});
+
+
+test("expiry: unknown commit response recovers across an actual OS process restart", {skip,timeout:120000},async()=>{
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const { fileURLToPath } = await import("node:url");
+  const execFileAsync=promisify(execFile);
+  const scope=makeScope();
+  const seedAdapter=makeAdapter(1000);
+  let reservation;
+  try {
+    const created=await reserve(seedAdapter,scope);
+    assert.equal(created.decision,"reserved");
+    reservation=created.reservation;
+  } finally {
+    await seedAdapter.close();
+  }
+
+  await wait(1250);
+  const key="expiry-os-process-recovery-"+randomUUID();
+  const batchSize=10;
+  const command={scope,request:{batchSize},key,batchSize};
+  const helper=fileURLToPath(new URL("./helpers/fx-neon-process-recovery-child.mjs",import.meta.url));
+  const env={...process.env,FX_PROCESS_RECOVERY_COMMAND:JSON.stringify(command)};
+
+  await execFileAsync(process.execPath,[helper,"expiry-commit-loss"],{env,timeout:60000});
+  await execFileAsync(process.execPath,[helper,"expiry-recover"],{env,timeout:60000});
+
+  const rows=await readScoped(scope,`SELECT r.status,r.version,
+    (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
+    (SELECT count(*)::int FROM public.fx_reservation_idempotency i WHERE i.tenant_id=r.tenant_id AND i.account_id=r.account_id AND i.operation='expire' AND i.idempotency_key=$4) AS idempotency_records,
+    (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='expire') AS expiry_audits
+    FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,
+    [scope.tenantId,scope.accountId,reservation.reservationId,key]);
+  assert.equal(rows[0].status,"EXPIRED");
+  assert.equal(Number(rows[0].version),1);
+  assert.equal(rows[0].positions,0);
+  assert.equal(rows[0].idempotency_records,1);
+  assert.equal(rows[0].expiry_audits,1);
+});
