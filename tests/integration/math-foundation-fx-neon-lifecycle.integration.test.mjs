@@ -37,13 +37,6 @@ function makeAdapter(ttl=30000) {
 async function reserve(adapter,scope,key="reserve-"+randomUUID(),request={symbol:"EURUSD",risk:"10"}) {
   return adapter.reserve({...scope,idempotencyKey:key,requestDigest:digest(request),request});
 }
-async function auditCount(adapter,scope) {
-  return adapter.transactionRunner({...scope,operation:"reserve",idempotencyKey:"audit-"+randomUUID(),requestDigest:digest(scope)},async tx=>{
-    const q=await tx.query("SELECT count(*)::int AS count FROM public.fx_reservation_audit WHERE tenant_id=$1 AND account_id=$2",[scope.tenantId,scope.accountId]);
-    return q.rows[0].count;
-  });
-}
-
 test("Neon lifecycle connection is pinned to dedicated branch and least-privilege role", {
   skip: connectionString ? false : "Live lifecycle tests are opt-in until FX_LIFECYCLE_DATABASE_URL is configured."
 }, () => {
@@ -57,7 +50,6 @@ test("reserve: concurrent risk-limit admissions serialize and only one reservati
   const adapter=makeAdapter(); const scope=makeScope();
   try {
     const policy=makePolicy(); policy.proposedRiskAmount="10"; policy.maxAggregateRiskAmount="15";
-    adapter.close; // keep adapter API immutable; policy is supplied through a dedicated instance below.
     const limited=createNeonFxReservationDomainAdapter({
       connectionString,max:6,maxAttempts:5,reservationTtlMs:30000,
       loadAdmissionPolicy:async()=>policy
