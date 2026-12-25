@@ -25,7 +25,7 @@ try {
 } catch {
   // The explicit target-guard test below fails closed for malformed URLs.
 }
-const targetMatchesDev = parsedTarget?.protocol === "postgresql:"
+const targetMatchesDev = ["postgres:", "postgresql:"].includes(parsedTarget?.protocol)
   && expectedDevHosts.has(parsedTarget.host)
   && parsedTarget?.user === "a1_fx_runtime_dev"
   && parsedTarget?.database === "neondb";
@@ -37,7 +37,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 test("Neon: connection string is pinned to the disposable development branch and least-privilege role", {
   skip: connectionString ? false : "FX_DATABASE_URL is not configured; Neon integration tests are opt-in."
 }, () => {
-  assert.equal(parsedTarget?.protocol, "postgresql:");
+  assert.equal(["postgres:", "postgresql:"].includes(parsedTarget?.protocol), true, "connection must use a PostgreSQL URL");
   assert.equal(expectedDevHosts.has(parsedTarget?.host), true, "host must be the exact a1-fx-reservation-dev direct or pooler endpoint");
   assert.equal(parsedTarget?.user, "a1_fx_runtime_dev");
   assert.equal(parsedTarget?.database, "neondb");
