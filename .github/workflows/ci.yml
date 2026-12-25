@@ -39,12 +39,12 @@ jobs:
           fi
           node --test tests/integration/math-foundation-fx-neon-concurrency.integration.test.mjs
 
-      - name: Neon FX lifecycle integration tests (dedicated lifecycle test branch only)
+      - name: Neon FX lifecycle integration tests (same disposable development branch)
         env:
-          FX_LIFECYCLE_DATABASE_URL: ${{ secrets.FX_LIFECYCLE_DATABASE_URL }}
+          FX_DATABASE_URL: ${{ secrets.FX_DATABASE_URL }}
         run: |
-          if [ -z "$FX_LIFECYCLE_DATABASE_URL" ]; then
-            echo "::notice::FX_LIFECYCLE_DATABASE_URL is not configured; lifecycle Neon integration tests were not run."
+          if [ -z "$FX_DATABASE_URL" ]; then
+            echo "::notice::FX_DATABASE_URL is not configured; lifecycle Neon integration tests were not run."
             exit 0
           fi
           node --test tests/integration/math-foundation-fx-neon-lifecycle.integration.test.mjs
