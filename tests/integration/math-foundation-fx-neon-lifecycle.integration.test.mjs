@@ -211,3 +211,28 @@ test("reserve: unknown commit response is recovered after adapter and pool resta
     await restartedAdapter.close();
   }
 });
+
+
+test("reserve: unknown commit response recovers across an actual OS process restart", {skip,timeout:120000},async()=>{
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const { fileURLToPath } = await import("node:url");
+  const execFileAsync=promisify(execFile);
+  const scope=makeScope();
+  const request={symbol:"EURUSD",risk:"10"};
+  const key="reserve-os-process-recovery-"+randomUUID();
+  const helper=fileURLToPath(new URL("./helpers/fx-neon-process-recovery-child.mjs",import.meta.url));
+  const env={...process.env,FX_PROCESS_RECOVERY_COMMAND:JSON.stringify({scope,request,key})};
+
+  // Process one commits successfully, then loses the COMMIT response and exits.
+  await execFileAsync(process.execPath,[helper,"commit-loss"],{env,timeout:60000});
+  // Process two starts with a new V8 heap and a new Neon Pool. Only durable
+  // idempotency state can produce the replay result.
+  await execFileAsync(process.execPath,[helper,"recover"],{env,timeout:60000});
+
+  const rows=await readScoped(scope,`SELECT
+    (SELECT count(*)::int FROM public.fx_risk_reservations WHERE tenant_id=$1 AND account_id=$2) AS reservations,
+    (SELECT count(*)::int FROM public.fx_reservation_idempotency WHERE tenant_id=$1 AND account_id=$2 AND operation='reserve' AND idempotency_key=$3) AS idempotency_records`,[scope.tenantId,scope.accountId,key]);
+  assert.equal(rows[0].reservations,1);
+  assert.equal(rows[0].idempotency_records,1);
+});
