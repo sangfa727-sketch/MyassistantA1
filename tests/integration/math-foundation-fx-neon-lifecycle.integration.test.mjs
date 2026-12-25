@@ -236,3 +236,53 @@ test("reserve: unknown commit response recovers across an actual OS process rest
   assert.equal(rows[0].reservations,1);
   assert.equal(rows[0].idempotency_records,1);
 });
+
+
+test("consume: unknown commit response recovers across an actual OS process restart", {skip,timeout:120000},async()=>{
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const { fileURLToPath } = await import("node:url");
+  const execFileAsync=promisify(execFile);
+  const scope=makeScope();
+  const seedAdapter=makeAdapter();
+  let reservation;
+  try {
+    const created=await reserve(seedAdapter,scope);
+    assert.equal(created.decision,"reserved");
+    reservation=created.reservation;
+  } finally {
+    await seedAdapter.close();
+  }
+
+  const positionId="paper-os-process-"+randomUUID();
+  const key="consume-os-process-recovery-"+randomUUID();
+  const command={
+    scope,
+    request:{symbol:"EURUSD",risk:"10"},
+    key,
+    reservationId:reservation.reservationId,
+    expectedVersion:reservation.version,
+    positionId,
+    positionPayload:reservation.approvedPosition
+  };
+  const helper=fileURLToPath(new URL("./helpers/fx-neon-process-recovery-child.mjs",import.meta.url));
+  const env={...process.env,FX_PROCESS_RECOVERY_COMMAND:JSON.stringify(command)};
+
+  // First process commits the consume transition and paper position, then loses
+  // the COMMIT response and exits with no in-memory state.
+  await execFileAsync(process.execPath,[helper,"consume-commit-loss"],{env,timeout:60000});
+  // A new OS process must recover the committed result from durable idempotency.
+  await execFileAsync(process.execPath,[helper,"consume-recover"],{env,timeout:60000});
+
+  const rows=await readScoped(scope,`SELECT r.status,r.consumed_position_id,
+    (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
+    (SELECT count(*)::int FROM public.fx_reservation_idempotency i WHERE i.tenant_id=r.tenant_id AND i.account_id=r.account_id AND i.operation='consume' AND i.idempotency_key=$4) AS idempotency_records,
+    (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='consumed') AS consume_audits
+    FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,
+    [scope.tenantId,scope.accountId,reservation.reservationId,key]);
+  assert.equal(rows[0].status,"CONSUMED");
+  assert.equal(rows[0].consumed_position_id,positionId);
+  assert.equal(rows[0].positions,1);
+  assert.equal(rows[0].idempotency_records,1);
+  assert.equal(rows[0].consume_audits,1);
+});
