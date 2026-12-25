@@ -7,12 +7,16 @@ import { createNeonFxReservationAdapter } from "../../lib/math-foundation/adapte
 // Opt-in only. FX_DATABASE_URL must use a1_fx_runtime_dev on the disposable
 // a1-fx-reservation-dev branch. Never point this suite at production or owner role.
 const connectionString = process.env.FX_DATABASE_URL;
-const expectedDevHost = "ep-square-butterfly-b4a4ju04.c-6.us-east-2.aws.neon.tech";
+const expectedDevHosts = new Set([
+  "ep-square-butterfly-b4a4ju04.c-6.us-east-2.aws.neon.tech",
+  "ep-square-butterfly-b4a4ju04-pooler.c-6.us-east-2.aws.neon.tech"
+]);
 let parsedTarget = null;
 try {
   if (connectionString) {
     const parsed = new URL(connectionString);
     parsedTarget = {
+      protocol: parsed.protocol,
       host: parsed.hostname,
       user: decodeURIComponent(parsed.username),
       database: decodeURIComponent(parsed.pathname.slice(1))
@@ -21,7 +25,8 @@ try {
 } catch {
   // The explicit target-guard test below fails closed for malformed URLs.
 }
-const targetMatchesDev = parsedTarget?.host === expectedDevHost
+const targetMatchesDev = parsedTarget?.protocol === "postgresql:"
+  && expectedDevHosts.has(parsedTarget.host)
   && parsedTarget?.user === "a1_fx_runtime_dev"
   && parsedTarget?.database === "neondb";
 const enabled = Boolean(connectionString) && targetMatchesDev;
@@ -32,11 +37,10 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 test("Neon: connection string is pinned to the disposable development branch and least-privilege role", {
   skip: connectionString ? false : "FX_DATABASE_URL is not configured; Neon integration tests are opt-in."
 }, () => {
-  assert.deepEqual(parsedTarget, {
-    host: expectedDevHost,
-    user: "a1_fx_runtime_dev",
-    database: "neondb"
-  }, "refusing any database target other than a1-fx-reservation-dev / a1_fx_runtime_dev / neondb");
+  assert.equal(parsedTarget?.protocol, "postgresql:");
+  assert.equal(expectedDevHosts.has(parsedTarget?.host), true, "host must be the exact a1-fx-reservation-dev direct or pooler endpoint");
+  assert.equal(parsedTarget?.user, "a1_fx_runtime_dev");
+  assert.equal(parsedTarget?.database, "neondb");
 });
 
 test("Neon: runtime role and exact forced-RLS policy preflight", { skip }, async () => {
