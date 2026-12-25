@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -28,12 +28,23 @@ jobs:
 
       - name: Build
         run: npm run build
-      - name: Neon FX integration tests (development branch only)
+
+      - name: Neon FX integration tests (reservation development branch only)
         env:
           FX_DATABASE_URL: ${{ secrets.FX_DATABASE_URL }}
         run: |
           if [ -z "$FX_DATABASE_URL" ]; then
-            echo "::notice::FX_DATABASE_URL is not configured; live Neon integration tests were not run."
+            echo "::notice::FX_DATABASE_URL is not configured; reservation Neon integration tests were not run."
             exit 0
           fi
           node --test tests/integration/math-foundation-fx-neon-concurrency.integration.test.mjs
+
+      - name: Neon FX lifecycle integration tests (dedicated lifecycle test branch only)
+        env:
+          FX_LIFECYCLE_DATABASE_URL: ${{ secrets.FX_LIFECYCLE_DATABASE_URL }}
+        run: |
+          if [ -z "$FX_LIFECYCLE_DATABASE_URL" ]; then
+            echo "::notice::FX_LIFECYCLE_DATABASE_URL is not configured; lifecycle Neon integration tests were not run."
+            exit 0
+          fi
+          node --test tests/integration/math-foundation-fx-neon-lifecycle.integration.test.mjs
