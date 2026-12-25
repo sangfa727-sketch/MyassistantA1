@@ -8,7 +8,7 @@ import { createNeonFxReservationDomainAdapter } from "../../lib/math-foundation/
 // It uses the existing disposable a1-fx-reservation-dev branch and least-privilege role.
 // Every test creates a unique tenant/account scope; never point FX_DATABASE_URL at production.
 const connectionString = process.env.FX_DATABASE_URL;
-const allowedHost = "ep-square-butterfly-b4a4ju04.c-6.us-east-2.aws.neon.tech";
+const allowedHosts = new Set(["ep-square-butterfly-b4a4ju04.c-6.us-east-2.aws.neon.tech","ep-square-butterfly-b4a4ju04-pooler.c-6.us-east-2.aws.neon.tech"]);
 let target;
 try {
   if (connectionString) {
@@ -17,7 +17,7 @@ try {
   }
 } catch { /* fail closed in the target guard */ }
 const targetOk = ["postgres:","postgresql:"].includes(target?.protocol) &&
-  target.host === allowedHost && target.user === "a1_fx_runtime_dev" && target.database === "neondb";
+  allowedHosts.has(target.host) && target.user === "a1_fx_runtime_dev" && target.database === "neondb";
 const enabled = Boolean(connectionString) && targetOk;
 const skip = enabled ? false : "FX_DATABASE_URL is absent or not pinned to the disposable reservation development endpoint/runtime role.";
 const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -61,7 +61,7 @@ test("Neon lifecycle connection is pinned to disposable reservation branch and l
   skip: connectionString ? false : "Live lifecycle tests are opt-in until FX_DATABASE_URL is configured."
 }, () => {
   assert.ok(["postgres:","postgresql:"].includes(target?.protocol),"PostgreSQL protocol required");
-  assert.equal(target?.host,allowedHost,"must use a1-fx-reservation-dev direct endpoint");
+  assert.equal(allowedHosts.has(target?.host),true,"must use exact a1-fx-reservation-dev direct or pooler endpoint");
   assert.equal(target?.user,"a1_fx_runtime_dev");
   assert.equal(target?.database,"neondb");
 });
