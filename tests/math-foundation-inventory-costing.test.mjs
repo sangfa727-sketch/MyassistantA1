@@ -51,6 +51,7 @@ test("costing rejects invalid method, insufficient stock, duplicate IDs and malf
 test("costing rejects unexpected top-level fields and invalid precision settings", () => {
   assert.throws(() => calculateInventoryCosting({ method: "fifo", layers, unexpected: true }), { code: "UNEXPECTED_COSTING_FIELD" });
   assert.throws(() => calculateInventoryCosting({ method: "fifo", layers, precision: 27 }), { code: "INVALID_PRECISION" });
+  assert.throws(() => calculateInventoryCosting({ method: "weighted-average", layers, currencyScale: 2, precision: 1 }), { code: "INVALID_PRECISION" });
   assert.throws(() => calculateInventoryCosting({ method: "fifo", layers, currencyScale: 7 }), { code: "INVALID_CURRENCY_SCALE" });
   assert.throws(() => calculateInventoryCosting(null), { code: "INVALID_COSTING_INPUT" });
 });
