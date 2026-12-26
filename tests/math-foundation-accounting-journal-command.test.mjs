@@ -30,11 +30,11 @@ test("creates immutable tenant/book-scoped command and digest", () => {
 test("same command has stable digest regardless of object key order", () => {
   const first = createAccountingJournalCommand({
     trustedScope: scope,
-    command: command({ payload: { memo: "close", amount: "12.00" } })
+    command({ type: "journal-created", payload: { entry: { entryId: "journal-1", metadata: { memo: "close", amount: "12.00" } } } })
   });
   const second = createAccountingJournalCommand({
     trustedScope: scope,
-    command: command({ payload: { amount: "12.00", memo: "close" } })
+    command({ type: "journal-created", payload: { entry: { metadata: { amount: "12.00", memo: "close" }, entryId: "journal-1" } } })
   });
   assert.equal(first.commandDigest, second.commandDigest);
 });
