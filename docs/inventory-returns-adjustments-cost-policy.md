@@ -21,7 +21,7 @@ A customer return must reference the original sale line and its recorded COGS un
 
 ## 3. Supplier returns
 A supplier return must reference the original receipt layer or receipt line.
-- FIFO: remove quantity from the referenced original receipt layer at that layer's original unit cost; do not consume an arbitrary newer layer.
+- FIFO: remove quantity from the referenced original receipt layer at that layer's original unit cost; require the caller-supplied remaining quantity for that exact layer and reject a return exceeding it. Do not consume an arbitrary newer layer.
 - Weighted average: reduce inventory at the carrying cost applicable under the perpetual weighted-average ledger at the return posting point. The current Math Foundation weighted-average helper blends only the layers supplied for one calculation and is not a perpetual ledger; it must not be presented as one.
 - If the original receipt/cost reference is unavailable, reject automatic valuation and require authorized cost resolution.
 - Return quantity must not exceed the unreturned received quantity. Enforcing cumulative returned quantity requires persisted transaction history.
@@ -30,7 +30,7 @@ A supplier return must reference the original receipt layer or receipt line.
 - Require an approved unit cost and a non-empty approval/reference identifier.
 - FIFO: create a distinct adjustment layer with its own immutable source ID and approved unit cost.
 - Weighted average: blend the adjustment value into the current carrying-value pool at the adjustment posting point. Do not treat the helper's batch weighted average as a perpetual ledger.
-- An unapproved or missing cost is rejected; no market-price guess or zero-cost default is allowed.
+- An unapproved, missing, zero, or negative cost is rejected; no market-price guess or zero-cost default is allowed.
 
 ## 5. Negative stock adjustments and write-offs
 - FIFO: consume supplied current layers in receipt order.
@@ -54,7 +54,7 @@ This policy alone cannot enforce cumulative return limits, duplicate-event preve
 
 ## 8. Test matrix before implementation is considered complete
 - Customer return: restockable, quarantined, damaged, missing source sale cost, over-return.
-- Supplier return: FIFO referenced layer, weighted-average carrying cost, missing receipt reference, over-return.
-- Positive adjustment: approved cost, missing approval, missing cost, zero cost if explicitly permitted by policy.
+- Supplier return: FIFO referenced layer, weighted-average carrying cost, missing receipt reference/cost/available quantity, source-layer over-return.
+- Positive adjustment: approved cost, missing approval, missing cost, zero and negative approved cost rejection.
 - Negative adjustment/write-off: FIFO multi-layer depletion, weighted-average precision, insufficient stock, zero-quantity and negative-quantity rejection.
 - Integrity: duplicate IDs, duplicate event/idempotency references at the future ledger boundary, decimal precision, currency rounding, quantity/value conservation.
