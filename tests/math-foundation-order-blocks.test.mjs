@@ -15,7 +15,7 @@ const bearish = [
 ];
 test("bullish order block derives from last bearish candle and tracks invalidation",()=>{
  const r=calculateOrderBlocks({candles:bullish,swingLeftBars:1,swingRightBars:1});
- assert.equal(MATH_FOUNDATION_VERSION,"1.50.0"); assert.equal(r.version,"1.31.0");
+ assert.equal(MATH_FOUNDATION_VERSION,"1.51.0"); assert.equal(r.version,"1.31.0");
  assert.deepEqual(r.orderBlocks.map(b=>[b.index,b.direction,b.structureEventIndex,b.lower,b.upper]),[[3,"bullish",4,"9","10.5"]]);
  assert.equal(r.orderBlocks[0].status,"invalidated"); assert.equal(r.orderBlocks[0].firstMitigationAt,5);
  assert.equal(r.orderBlocks[0].maxFillPercent,"100"); assert.equal(r.summary.invalidatedCount,1);
