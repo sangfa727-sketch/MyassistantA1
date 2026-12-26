@@ -27,7 +27,7 @@ test("POS sale rounds at line level and aggregates mixed tax modes", () => {
     { lineId: "a", quantity: "1", unitPrice: "0.05", discountPercent: "0", taxRatePercent: "10", taxMode: "exclusive" },
     { lineId: "b", quantity: "1", unitPrice: "1.05", discountPercent: "0", taxRatePercent: "0", taxMode: "inclusive" }
   ] });
-  assert.equal(result.totalDue, "1.16");
+  assert.equal(result.totalDue, "1.11");
 });
 
 test("POS sale rejects duplicate ids, zero quantities and unknown fields", () => {
