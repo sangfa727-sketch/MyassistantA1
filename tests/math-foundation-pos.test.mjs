@@ -65,3 +65,28 @@ test("POS tender reconciliation rejects duplicate tender IDs and negative amount
   ] }), { code: "INVALID_POS_TENDER_ID" });
   assert.throws(() => reconcilePosTenders({ totalDue: "10", tenders: [{ tenderId: "x", method: "cash", amount: "-1" }] }), { code: "NEGATIVE_POS_VALUE" });
 });
+
+test("POS rejects accessor, symbol, non-enumerable and hostile array properties without executing getters", () => {
+  let getterCalls = 0;
+  const accessorInput = { lines: [] };
+  Object.defineProperty(accessorInput, "currencyScale", { enumerable: true, get() { getterCalls += 1; return 2; } });
+  assert.throws(() => calculatePosSale(accessorInput), { code: "INVALID_POS_INPUT" });
+  const symbolInput = { lines: [] };
+  symbolInput[Symbol("hidden")] = true;
+  assert.throws(() => calculatePosSale(symbolInput), { code: "INVALID_POS_INPUT" });
+  const hiddenInput = { lines: [] };
+  Object.defineProperty(hiddenInput, "precision", { value: 12, enumerable: false });
+  assert.throws(() => calculatePosSale(hiddenInput), { code: "INVALID_POS_INPUT" });
+  const line = { lineId: "a", quantity: "1", unitPrice: "2", discountPercent: "0", taxRatePercent: "0", taxMode: "exclusive" };
+  const lines = [line];
+  Object.defineProperty(lines, "0", { enumerable: true, get() { getterCalls += 1; return line; } });
+  assert.throws(() => calculatePosSale({ lines }), { code: "INVALID_POS_LINES" });
+  const customLines = [line];
+  customLines.extra = true;
+  assert.throws(() => calculatePosSale({ lines: customLines }), { code: "INVALID_POS_LINES" });
+  const tender = { tenderId: "t", method: "cash", amount: "1" };
+  const tenders = [tender];
+  Object.defineProperty(tenders, Symbol("extra"), { value: true });
+  assert.throws(() => reconcilePosTenders({ totalDue: "1", tenders }), { code: "INVALID_POS_TENDERS" });
+  assert.equal(getterCalls, 0);
+});

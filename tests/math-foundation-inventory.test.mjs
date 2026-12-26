@@ -82,3 +82,17 @@ test("inventory functions reject malformed objects, unknown fields, negative qua
   assert.throws(() => calculateInventoryValuation({ quantity: "1", unitCost: "1", currencyScale: 7 }), { code: "INVALID_CURRENCY_SCALE" });
   assert.throws(() => calculateInventoryTurnover({ costOfGoodsSold: "1", openingInventoryValue: "1", closingInventoryValue: "1", periodDays: "0" }), { code: "INVALID_INVENTORY_PERIOD" });
 });
+
+test("inventory rejects accessor, symbol and non-enumerable input properties without executing getters", () => {
+  let getterCalls = 0;
+  const accessorInput = { onHand: "1", reorderPoint: "0" };
+  Object.defineProperty(accessorInput, "precision", { enumerable: true, get() { getterCalls += 1; return 8; } });
+  assert.throws(() => calculateInventoryPosition(accessorInput), { code: "INVALID_INVENTORY_INPUT" });
+  const symbolInput = { onHand: "1", reorderPoint: "0" };
+  symbolInput[Symbol("hidden")] = true;
+  assert.throws(() => calculateInventoryPosition(symbolInput), { code: "INVALID_INVENTORY_INPUT" });
+  const hiddenInput = { onHand: "1", reorderPoint: "0" };
+  Object.defineProperty(hiddenInput, "precision", { value: 8, enumerable: false });
+  assert.throws(() => calculateInventoryPosition(hiddenInput), { code: "INVALID_INVENTORY_INPUT" });
+  assert.equal(getterCalls, 0);
+});
