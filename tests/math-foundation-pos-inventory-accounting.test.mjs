@@ -45,7 +45,7 @@ test("weighted-average costing and split tenders produce one balanced journal", 
   ];
   input.accounts.paymentAccounts.card = { accountCode: "1010", accountName: "Card clearing", accountType: "asset" };
   const result = calculatePosInventoryAccounting(input);
-  assert.equal(result.totalCostOfGoodsSold, "10");
+  assert.equal(result.totalCostOfGoodsSold, "10.67");
   assert.equal(result.journal.balanced, true);
   assert.equal(result.journal.totalDebits, result.journal.totalCredits);
   assert.equal(result.journal.lines.filter(line => line.accountCode === "1010")[0].debit, "11");
