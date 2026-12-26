@@ -48,6 +48,11 @@ test("rejects duplicate IDs, malformed layers, unexpected fields and over-issue"
   assert.throws(() => calculateInventoryReconciliation({ method: "fifo", openingLayers, receiptLayers, soldQuantity: "1", surprise: true }), { code: "UNEXPECTED_RECONCILIATION_FIELD" });
 });
 
+test("rejects sparse layer arrays instead of leaking a runtime TypeError", () => {
+  const sparse = new Array(1);
+  assert.throws(() => calculateInventoryReconciliation({ method: "fifo", openingLayers: sparse, receiptLayers: [], soldQuantity: "0" }), { code: "SPARSE_RECONCILIATION_LAYERS" });
+});
+
 test("requires valid layer arrays and at least one cost layer", () => {
   assert.throws(() => calculateInventoryReconciliation({ method: "fifo", openingLayers: null, receiptLayers: [], soldQuantity: "0" }), { code: "INVALID_RECONCILIATION_LAYERS" });
   assert.throws(() => calculateInventoryReconciliation({ method: "fifo", openingLayers: [], receiptLayers: [], soldQuantity: "0" }), { code: "EMPTY_RECONCILIATION_LAYERS" });
