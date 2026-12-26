@@ -137,5 +137,5 @@ test("journal and ledger boundaries reject symbol, hidden, and accessor array pr
 
   const entries = [journal()];
   Object.defineProperty(entries, "extra", { value: true, enumerable: true });
-  assert.throws(() => buildGeneralLedger({ entries }), { code: "INVALID_JOURNAL_ENTRIES" });
+  assert.throws(() => buildGeneralLedger({ entries }), { code: "INVALID_JOURNAL_ENTRY" });
 });
