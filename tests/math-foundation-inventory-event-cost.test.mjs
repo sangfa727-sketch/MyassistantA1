@@ -21,9 +21,11 @@ test("quarantined and damaged customer returns do not enter sellable inventory",
 });
 
 test("FIFO supplier return uses the referenced receipt unit cost", () => {
-  const result = calculateInventoryEventCost({ eventType: "supplier-return", method: "fifo", quantity: "2", sourceRef: "receipt-line-2", sourceUnitCost: "4" });
+  const result = calculateInventoryEventCost({ eventType: "supplier-return", method: "fifo", quantity: "2", sourceRef: "receipt-line-2", sourceUnitCost: "4", sourceRemainingQuantity: "5" });
   assert.equal(result.inventoryValueDecrease, "8.00");
   assert.equal(result.status, "valued-at-referenced-receipt-cost");
+  assert.equal(result.sourceLayerRemainingAfterReturn, "3");
+  assert.throws(() => calculateInventoryEventCost({ eventType: "supplier-return", method: "fifo", quantity: "6", sourceRef: "receipt-line-2", sourceUnitCost: "4", sourceRemainingQuantity: "5" }), { code: "SUPPLIER_RETURN_EXCEEDS_SOURCE_LAYER" });
 });
 
 test("weighted-average supplier return uses supplied current carrying pool", () => {
@@ -56,7 +58,9 @@ test("negative adjustment and write-off are valued from current layers and class
 test("event calculator rejects missing references, invalid quantities and insufficient stock", () => {
   assert.throws(() => calculateInventoryEventCost({ eventType: "customer-return", method: "fifo", quantity: "1", condition: "restockable", sourceRef: "s1" }), { code: "MISSING_ORIGINAL_SALE_COST" });
   assert.throws(() => calculateInventoryEventCost({ eventType: "supplier-return", method: "fifo", quantity: "1", sourceRef: "r1" }), { code: "MISSING_ORIGINAL_RECEIPT_COST" });
+  assert.throws(() => calculateInventoryEventCost({ eventType: "supplier-return", method: "fifo", quantity: "1", sourceRef: "r1", sourceUnitCost: "2" }), { code: "MISSING_ORIGINAL_RECEIPT_QUANTITY" });
   assert.throws(() => calculateInventoryEventCost({ eventType: "adjustment-in", method: "fifo", quantity: "1", approvalRef: "a1" }), { code: "MISSING_APPROVED_ADJUSTMENT_COST" });
+  assert.throws(() => calculateInventoryEventCost({ eventType: "adjustment-in", method: "fifo", quantity: "1", approvalRef: "a1", unitCost: "0" }), { code: "INVALID_APPROVED_ADJUSTMENT_COST" });
   assert.throws(() => calculateInventoryEventCost({ eventType: "adjustment-in", method: "fifo", quantity: "0", approvalRef: "a1", unitCost: "1" }), { code: "INVALID_INVENTORY_EVENT_QUANTITY" });
   assert.throws(() => calculateInventoryEventCost({ eventType: "write-off", method: "fifo", quantity: "16", layers }), { code: "INSUFFICIENT_COSTED_STOCK" });
   assert.throws(() => calculateInventoryEventCost({ eventType: "customer-return", method: "fifo", quantity: "1", condition: "unknown", sourceRef: "s1" }), { code: "INVALID_CUSTOMER_RETURN_CONDITION" });
