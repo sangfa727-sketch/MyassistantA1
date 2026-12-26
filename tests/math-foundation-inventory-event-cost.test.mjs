@@ -66,6 +66,10 @@ test("event calculator rejects missing references, invalid quantities and insuff
   assert.throws(() => calculateInventoryEventCost({ eventType: "customer-return", method: "fifo", quantity: "1", condition: "unknown", sourceRef: "s1" }), { code: "INVALID_CUSTOMER_RETURN_CONDITION" });
 });
 
+test("event calculator rejects precision below the currency scale", () => {
+  assert.throws(() => calculateInventoryEventCost({ eventType: "adjustment-in", method: "weighted-average", quantity: "1", approvalRef: "a1", unitCost: "3", layers, currencyScale: 2, precision: 1 }), { code: "INVALID_PRECISION" });
+});
+
 test("event calculator rejects unexpected fields and invalid methods", () => {
   assert.throws(() => calculateInventoryEventCost({ eventType: "write-off", method: "lifo", quantity: "1", layers }), { code: "INVALID_INVENTORY_EVENT_METHOD" });
   assert.throws(() => calculateInventoryEventCost({ eventType: "write-off", method: "fifo", quantity: "1", layers, surprise: true }), { code: "UNEXPECTED_INVENTORY_EVENT_FIELD" });
