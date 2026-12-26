@@ -364,3 +364,59 @@ test("expiry: unknown commit response recovers across an actual OS process resta
   assert.equal(rows[0].idempotency_records,1);
   assert.equal(rows[0].expiry_audits,1);
 });
+
+
+test("expiry versus consume: an already-expired reservation cannot create a paper position", {skip,timeout:60000},async()=>{
+  const adapter=makeAdapter(1000); const scope=makeScope();
+  try {
+    const created=await reserve(adapter,scope);
+    assert.equal(created.decision,"reserved");
+    const reservation=created.reservation;
+    await wait(1250);
+    const consumeCommand={
+      ...scope,
+      idempotencyKey:"consume-expiry-race-"+randomUUID(),
+      requestDigest:digest({reservationId:reservation.reservationId,operation:"consume-after-expiry"}),
+      reservationId:reservation.reservationId,
+      expectedVersion:reservation.version,
+      positionId:"paper-expiry-race-"+randomUUID(),
+      positionPayload:reservation.approvedPosition
+    };
+    const expiryCommand={
+      ...scope,
+      idempotencyKey:"expire-consume-race-"+randomUUID(),
+      requestDigest:digest({reservationId:reservation.reservationId,operation:"expire"}),
+      batchSize:10
+    };
+    const outcomes=await Promise.allSettled([
+      adapter.consume(consumeCommand),
+      adapter.expire(expiryCommand)
+    ]);
+    assert.equal(outcomes[1].status,"fulfilled");
+    assert.equal(outcomes[1].value.decision,"processed");
+    assert.ok([0,1].includes(outcomes[1].value.expiredCount),"expiry worker may observe the terminal transition already committed by the competing command");
+    if (outcomes[0].status === "fulfilled") {
+      // If consume acquires the account lock first, the command itself performs
+      // the expiry transition and returns an explicit expired outcome.
+      assert.equal(outcomes[0].value.decision,"expired");
+      assert.equal(outcomes[0].value.position,null);
+    } else {
+      assert.equal(outcomes[0].reason?.code,"FX_RESERVATION_TERMINAL_CONFLICT");
+    }
+
+    const rows=await readScoped(scope,`SELECT r.status,r.version,r.consumed_position_id,
+      (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
+      (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='expire') AS expiry_audits,
+      (SELECT count(*)::int FROM public.fx_reservation_audit a WHERE a.tenant_id=r.tenant_id AND a.account_id=r.account_id AND a.reservation_id=r.reservation_id AND a.operation='consumed') AS consume_audits
+      FROM public.fx_risk_reservations r WHERE r.tenant_id=$1 AND r.account_id=$2 AND r.reservation_id=$3`,
+      [scope.tenantId,scope.accountId,reservation.reservationId]);
+    assert.equal(rows[0].status,"EXPIRED");
+    assert.equal(Number(rows[0].version),1);
+    assert.equal(rows[0].consumed_position_id,null);
+    assert.equal(rows[0].positions,0);
+    assert.equal(rows[0].expiry_audits,1);
+    assert.equal(rows[0].consume_audits,0);
+  } finally {
+    await adapter.close();
+  }
+});
