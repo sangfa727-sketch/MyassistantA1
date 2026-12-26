@@ -6,7 +6,7 @@ const trend = Array.from({ length: 8 }, (_, i) => String(10 + i));
 
 test("MACD uses SMA-seeded EMAs and emits the first value after slow plus signal periods", () => {
   const result = calculateMACD({ closes: trend, fastPeriod: 2, slowPeriod: 3, signalPeriod: 2, precision: 6 });
-  assert.equal(MATH_FOUNDATION_VERSION, "1.52.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.53.0");
   assert.equal(result.indicator, "MACD");
   assert.equal(result.series[0].index, 3);
   assert.equal(result.series.length, 5);
