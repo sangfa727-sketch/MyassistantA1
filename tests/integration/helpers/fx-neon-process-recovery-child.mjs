@@ -17,9 +17,12 @@ const loadAdmissionPolicy=async()=>({
   approvedPosition:{symbol:"EURUSD",direction:"long",quantity:"1000",entryPrice:"1.10000",stopPrice:"1.09000",targetPrice:"1.12000"}
 });
 const reserveCommand={...scope,idempotencyKey:key,requestDigest:digest(request),request};
-const consumePayload=input.positionPayload;
-const consumeRequest={reservationId:input.reservationId,positionId:input.positionId,positionPayload:consumePayload};
+const consumeRequest={reservationId:input.reservationId,positionId:input.positionId,positionPayload:input.positionPayload};
 const consumeCommand={...scope,idempotencyKey:key,requestDigest:digest(consumeRequest),...consumeRequest,expectedVersion:input.expectedVersion};
+const releaseRequest={reservationId:input.reservationId};
+const releaseCommand={...scope,idempotencyKey:key,requestDigest:digest(releaseRequest),...releaseRequest,expectedVersion:input.expectedVersion};
+const expiryRequest={batchSize:input.batchSize};
+const expiryCommand={...scope,idempotencyKey:key,requestDigest:digest(expiryRequest),...expiryRequest};
 const mode=process.argv[2];
 
 function poolWithCommitResponseLoss(){
@@ -45,13 +48,12 @@ function poolWithCommitResponseLoss(){
     end:()=>realPool.end()
   };
 }
-
-if(mode==="commit-loss"){
+async function runWithCommitLoss(command, operation, label){
   const pool=poolWithCommitResponseLoss();
   const adapter=createNeonFxReservationDomainAdapter({connectionString,pool,max:4,maxAttempts:5,reservationTtlMs:30000,loadAdmissionPolicy});
   let observed=false;
   try {
-    await adapter.reserve(reserveCommand);
+    await adapter[operation](command);
   } catch(error) {
     if(error?.code!=="ECONNRESET") throw error;
     observed=true;
@@ -59,39 +61,36 @@ if(mode==="commit-loss"){
     await adapter.close();
     await pool.end();
   }
-  assert.equal(observed,true,"first process must observe the simulated post-commit transport loss");
-} else if(mode==="recover"){
+  assert.equal(observed,true,label+" process must observe simulated post-commit transport loss");
+}
+async function recover(command, operation, label){
   const adapter=createNeonFxReservationDomainAdapter({connectionString,max:4,maxAttempts:5,reservationTtlMs:30000,loadAdmissionPolicy});
   try {
-    const result=await adapter.reserve(reserveCommand);
-    assert.equal(result.decision,"replay","fresh OS process must recover the durable idempotency outcome");
+    const result=await adapter[operation](command);
+    assert.equal(result.decision,"replay","fresh OS process must recover durable "+label+" idempotency outcome");
   } finally {
     await adapter.close();
   }
-} else if(mode==="consume-commit-loss"){
+}
+
+if(mode==="commit-loss") await runWithCommitLoss(reserveCommand,"reserve","reserve");
+else if(mode==="recover") await recover(reserveCommand,"reserve","reserve");
+else if(mode==="consume-commit-loss"){
   if(!input.reservationId||!input.positionId||!input.positionPayload||!Number.isSafeInteger(input.expectedVersion)) throw new Error("Invalid consume recovery command.");
-  const pool=poolWithCommitResponseLoss();
-  const adapter=createNeonFxReservationDomainAdapter({connectionString,pool,max:4,maxAttempts:5,reservationTtlMs:30000,loadAdmissionPolicy});
-  let observed=false;
-  try {
-    await adapter.consume(consumeCommand);
-  } catch(error) {
-    if(error?.code!=="ECONNRESET") throw error;
-    observed=true;
-  } finally {
-    await adapter.close();
-    await pool.end();
-  }
-  assert.equal(observed,true,"consume process must observe post-commit transport loss");
+  await runWithCommitLoss(consumeCommand,"consume","consume");
 } else if(mode==="consume-recover"){
   if(!input.reservationId||!input.positionId||!input.positionPayload||!Number.isSafeInteger(input.expectedVersion)) throw new Error("Invalid consume recovery command.");
-  const adapter=createNeonFxReservationDomainAdapter({connectionString,max:4,maxAttempts:5,reservationTtlMs:30000,loadAdmissionPolicy});
-  try {
-    const result=await adapter.consume(consumeCommand);
-    assert.equal(result.decision,"replay","fresh OS process must recover durable consume idempotency outcome");
-  } finally {
-    await adapter.close();
-  }
-} else {
-  throw new Error("Unknown process-recovery mode.");
-}
+  await recover(consumeCommand,"consume","consume");
+} else if(mode==="release-commit-loss"){
+  if(!input.reservationId||!Number.isSafeInteger(input.expectedVersion)) throw new Error("Invalid release recovery command.");
+  await runWithCommitLoss(releaseCommand,"release","release");
+} else if(mode==="release-recover"){
+  if(!input.reservationId||!Number.isSafeInteger(input.expectedVersion)) throw new Error("Invalid release recovery command.");
+  await recover(releaseCommand,"release","release");
+} else if(mode==="expiry-commit-loss"){
+  if(!Number.isSafeInteger(input.batchSize)||input.batchSize<1||input.batchSize>500) throw new Error("Invalid expiry recovery command.");
+  await runWithCommitLoss(expiryCommand,"expire","expiry");
+} else if(mode==="expiry-recover"){
+  if(!Number.isSafeInteger(input.batchSize)||input.batchSize<1||input.batchSize>500) throw new Error("Invalid expiry recovery command.");
+  await recover(expiryCommand,"expire","expiry");
+} else throw new Error("Unknown process-recovery mode.");
