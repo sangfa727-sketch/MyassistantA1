@@ -13,7 +13,7 @@ const bullish = [
 test("FX confluence combines confirmed structure and active order block into directional evidence", () => {
   const input = { candles: bullish, swingLeftBars: 1, swingRightBars: 1 };
   const result = analyzeFxConfluence(input);
-  assert.equal(MATH_FOUNDATION_VERSION, "1.51.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.52.0");
   assert.equal(result.version, "1.32.0");
   assert.equal(result.summary.bias, "bullish");
   assert.equal(result.bullish.score, 5);
