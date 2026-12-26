@@ -100,3 +100,42 @@ test("all ledger outputs remain decimal-exact for sub-cent amounts", () => {
   assert.equal(result.totalCredits, "0.004");
   assert.equal(result.balanced, true);
 });
+
+
+test("journal and ledger boundaries reject getters without executing them", () => {
+  let getterCalls = 0;
+  const hostileEntry = journalInput();
+  Object.defineProperty(hostileEntry, "description", { enumerable: true, get() { getterCalls += 1; return "hostile"; } });
+  assert.throws(() => createJournalEntry(hostileEntry), { code: "INVALID_JOURNAL_ENTRY" });
+  assert.equal(getterCalls, 0);
+
+  const hostileLine = { accountCode: "1000", accountName: "Cash", accountType: "asset", debit: "1", credit: "0" };
+  Object.defineProperty(hostileLine, "debit", { enumerable: true, get() { getterCalls += 1; return "1"; } });
+  assert.throws(() => createJournalEntry({ ...journalInput(), entryId: "JE-HOSTILE", lines: [hostileLine, {
+    accountCode: "3000", accountName: "Capital", accountType: "equity", debit: "0", credit: "1"
+  }] }), { code: "INVALID_JOURNAL_LINE" });
+  assert.equal(getterCalls, 0);
+
+  const hostileLedgerInput = {};
+  Object.defineProperty(hostileLedgerInput, "entries", { enumerable: true, get() { getterCalls += 1; return []; } });
+  assert.throws(() => buildGeneralLedger(hostileLedgerInput), { code: "INVALID_JOURNAL_ENTRIES" });
+  assert.equal(getterCalls, 0);
+});
+
+test("journal and ledger boundaries reject symbol, hidden, and accessor array properties", () => {
+  const withSymbol = journalInput();
+  withSymbol[Symbol("hidden")] = true;
+  assert.throws(() => createJournalEntry(withSymbol), { code: "INVALID_JOURNAL_ENTRY" });
+
+  const withHidden = journalInput();
+  Object.defineProperty(withHidden, "hidden", { value: true, enumerable: false });
+  assert.throws(() => createJournalEntry(withHidden), { code: "INVALID_JOURNAL_ENTRY" });
+
+  const lines = journalInput().lines;
+  Object.defineProperty(lines, "0", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => createJournalEntry({ ...journalInput(), lines }), { code: "INVALID_JOURNAL_LINE" });
+
+  const entries = [journal()];
+  Object.defineProperty(entries, "extra", { value: true, enumerable: true });
+  assert.throws(() => buildGeneralLedger({ entries }), { code: "INVALID_JOURNAL_ENTRIES" });
+});
