@@ -395,8 +395,14 @@ test("expiry versus consume: an already-expired reservation cannot create a pape
     assert.equal(outcomes[1].status,"fulfilled");
     assert.equal(outcomes[1].value.decision,"processed");
     assert.ok([0,1].includes(outcomes[1].value.expiredCount),"expiry worker may observe the terminal transition already committed by the competing command");
-    assert.equal(outcomes[0].status,"rejected");
-    assert.equal(outcomes[0].reason?.code,"FX_RESERVATION_TERMINAL_CONFLICT");
+    if (outcomes[0].status === "fulfilled") {
+      // If consume acquires the account lock first, the command itself performs
+      // the expiry transition and returns an explicit expired outcome.
+      assert.equal(outcomes[0].value.decision,"expired");
+      assert.equal(outcomes[0].value.position,null);
+    } else {
+      assert.equal(outcomes[0].reason?.code,"FX_RESERVATION_TERMINAL_CONFLICT");
+    }
 
     const rows=await readScoped(scope,`SELECT r.status,r.version,r.consumed_position_id,
       (SELECT count(*)::int FROM public.fx_paper_positions p WHERE p.tenant_id=r.tenant_id AND p.account_id=r.account_id AND p.reservation_id=r.reservation_id) AS positions,
