@@ -23,7 +23,7 @@ test("weighted average applies blended cost to issues and remaining inventory", 
   assert.equal(result.remainingQuantity, "12");
   assert.equal(result.remainingInventoryValue, "32.00");
   assert.equal(result.remainingLayers.length, 1);
-  assert.equal(result.remainingLayers[0].unitCost, "2.66666667");
+  assert.equal(result.remainingLayers[0].unitCost, "2.66666667");\n  assert.equal(result.unroundedRemainingInventoryValue, "32.00000004");\n  assert.equal(result.unroundedCostingRoundingVariance, "-0.00000005");\n  assert.equal(result.remainingLayers[0].quantity, "12");
 });
 
 test("zero issue is a no-op and full issue leaves no cost layers", () => {
