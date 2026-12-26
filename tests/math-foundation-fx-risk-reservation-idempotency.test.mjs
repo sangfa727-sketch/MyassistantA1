@@ -21,7 +21,7 @@ test("canonicalizes object key order, Unicode NFC, and decimal strings determini
   assert.equal(a.canonicalJson, b.canonicalJson);
   assert.equal(a.canonicalJson, '{"a":[2,1],"amount":"12.50","z":"café"}');
   assert.equal(a.version, "1.44.0");
-  assert.equal(MATH_FOUNDATION_VERSION, "1.52.0");
+  assert.equal(MATH_FOUNDATION_VERSION, "1.53.0");
 });
 
 test("returns new when no scoped idempotency record exists", () => {
