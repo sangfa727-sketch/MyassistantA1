@@ -88,3 +88,23 @@ test("lifecycle rejects sparse events, unknown fields, missing journals and malf
     event("EV-3", 3, "2026-12-01T10:02:00Z", "JE-100", "journal-reversed", { reversalEntryId: "JE-100", date: "2026-12-02" })
   ] }), { code: "INVALID_JOURNAL_REVERSAL_ID" });
 });
+
+test("replay snapshots do not retain mutable references to caller journal payloads", () => {
+  const source = structuredClone(entry);
+  const result = replayJournalLifecycle({ events: [
+    event("EV-1", 1, "2026-12-01T10:00:00Z", "JE-100", "journal-created", { entry: source })
+  ] });
+  source.lines[0].debit = "999999";
+  assert.equal(result.journals[0].entry.lines[0].debit, "105");
+  assert.equal(result.events[0].payload.entry.lines[0].debit, "105");
+  assert.ok(Object.isFrozen(result.events[0].payload.entry.lines));
+});
+
+test("lifecycle rejects symbol and accessor properties on event envelopes", () => {
+  const symbolEvent = event("EV-1", 1, "2026-12-01T10:00:00Z", "JE-100", "journal-created", { entry });
+  symbolEvent[Symbol("hidden")] = true;
+  assert.throws(() => replayJournalLifecycle({ events: [symbolEvent] }), { code: "INVALID_JOURNAL_LIFECYCLE_FIELD" });
+  const accessorEvent = event("EV-1", 1, "2026-12-01T10:00:00Z", "JE-100", "journal-created", { entry });
+  Object.defineProperty(accessorEvent, "sequence", { enumerable: true, get() { throw new Error("getter executed"); } });
+  assert.throws(() => replayJournalLifecycle({ events: [accessorEvent] }), { code: "INVALID_JOURNAL_LIFECYCLE_FIELD" });
+});
