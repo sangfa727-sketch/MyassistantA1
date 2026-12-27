@@ -1,0 +1,71 @@
+name: Note Browser E2E
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "app/**"
+      - "components/NoteWorkspace.tsx"
+      - "lib/note-store.ts"
+      - "lib/note-import-validation.mjs"
+      - "lib/note-import-validation.d.mts"
+      - "tests/browser/**"
+      - ".github/workflows/note-browser-e2e.yml"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches: ["main"]
+    paths:
+      - "app/**"
+      - "components/NoteWorkspace.tsx"
+      - "lib/note-store.ts"
+      - "lib/note-import-validation.mjs"
+      - "lib/note-import-validation.d.mts"
+      - "tests/browser/**"
+      - ".github/workflows/note-browser-e2e.yml"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  note-browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build
+
+      - name: Install temporary Playwright runner (do not modify lockfile)
+        run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start application
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/a1-next.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3000/ > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/a1-next.log
+          exit 1
+
+      - name: Run real-browser IndexedDB E2E
+        run: npx playwright test tests/browser/note-storage.spec.mjs --workers=1 --reporter=line
