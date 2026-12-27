@@ -88,3 +88,43 @@ test("sensitivity rejects sparse, duplicate, malformed and unbounded cases", () 
   assert.throws(() => analyzeForecastSensitivity({ revenue: "10", variableCosts: "2", fixedCosts: "1", cases: [{ ...valid, revenueChangePercent: "1001" }] }), { code: "INVALID_SENSITIVITY_CHANGE" });
   assert.throws(() => analyzeForecastSensitivity({ revenue: "10", variableCosts: "2", fixedCosts: "1", cases: new Array(1) }), { code: "INVALID_SENSITIVITY_CASES" });
 });
+
+
+test("forecasting rejects hostile top-level getters before reading input fields", () => {
+  let executed = false;
+  const hostile = Object.defineProperty({}, "assumptions", { enumerable: true, get() { executed = true; return assumptions; } });
+  assert.throws(() => forecastFinancialScenarios(hostile), { code: "INVALID_FORECAST_INPUT" });
+  assert.throws(() => calculateBreakEven(Object.defineProperty({}, "fixedCosts", { enumerable: true, get() { executed = true; return "1"; } })), { code: "INVALID_FORECAST_INPUT" });
+  assert.throws(() => analyzeForecastSensitivity(Object.defineProperty({}, "revenue", { enumerable: true, get() { executed = true; return "1"; } })), { code: "INVALID_FORECAST_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("forecasting rejects symbol, hidden, accessor and unknown input properties", () => {
+  const symbolInput = { fixedCosts: "1", sellingPricePerUnit: "2", variableCostPerUnit: "1" };
+  symbolInput[Symbol("hidden")] = "x";
+  assert.throws(() => calculateBreakEven(symbolInput), { code: "INVALID_FORECAST_INPUT" });
+  const hiddenInput = { fixedCosts: "1", sellingPricePerUnit: "2", variableCostPerUnit: "1" };
+  Object.defineProperty(hiddenInput, "secret", { value: "x" });
+  assert.throws(() => calculateBreakEven(hiddenInput), { code: "INVALID_FORECAST_INPUT" });
+  assert.throws(() => calculateBreakEven({ fixedCosts: "1", sellingPricePerUnit: "2", variableCostPerUnit: "1", extra: true }), { code: "UNEXPECTED_FORECAST_INPUT" });
+  let executed = false;
+  const nested = Object.defineProperty({ startingValue: "1" }, "growthRate", { enumerable: true, get() { executed = true; return "0"; } });
+  assert.throws(() => forecastFinancialScenarios({ assumptions: { revenue: nested, expenses: assumptions.expenses, cashFlow: assumptions.cashFlow }, periods: 1, scenarios }), { code: "INVALID_FORECAST_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("sensitivity case arrays reject custom properties, symbols and accessors without executing them", () => {
+  const valid = { id: "safe", revenueChangePercent: "0", variableCostChangePercent: "0", fixedCostChangePercent: "0" };
+  const custom = [valid];
+  custom.extra = true;
+  assert.throws(() => analyzeForecastSensitivity({ revenue: "10", variableCosts: "2", fixedCosts: "1", cases: custom }), { code: "INVALID_SENSITIVITY_CASES" });
+  const symbolic = [valid];
+  symbolic[Symbol("extra")] = true;
+  assert.throws(() => analyzeForecastSensitivity({ revenue: "10", variableCosts: "2", fixedCosts: "1", cases: symbolic }), { code: "INVALID_SENSITIVITY_CASES" });
+  let executed = false;
+  const accessor = [];
+  Object.defineProperty(accessor, "0", { enumerable: true, get() { executed = true; return valid; } });
+  accessor.length = 1;
+  assert.throws(() => analyzeForecastSensitivity({ revenue: "10", variableCosts: "2", fixedCosts: "1", cases: accessor }), { code: "INVALID_SENSITIVITY_CASES" });
+  assert.equal(executed, false);
+});
