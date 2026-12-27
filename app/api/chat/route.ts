@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { addMessage, createSession, getRecentMessages, getSession, updateSessionMemory } from "../../../lib/db";
+import { addMessage, createSession, getRecentMessages, getSession } from "../../../lib/db";
 import { calculateArithmeticExpression } from "../../../lib/calculator.mjs";
 import { NOTE_SYSTEM_CONTEXT } from "../../../lib/note-ai-context.mjs";
 import { readBoundedJson } from "../../../lib/request-body.mjs";
@@ -133,21 +133,12 @@ export async function POST(request: NextRequest) {
     if (!activeSession) throw new Error("A1 session is unavailable.");
 
     const recent = await getRecentMessages(sessionId, 20);
-    const clientMemory = cleanMessage(body.memory).slice(0, 2000);
-    const storedMemory: Record<string, unknown> =
-      activeSession.memory && typeof activeSession.memory === "object" && !Array.isArray(activeSession.memory)
-        ? activeSession.memory as Record<string, unknown>
-        : {};
-    const storedSummary = typeof storedMemory.summary === "string" ? storedMemory.summary : "";
-    const memorySummary = clientMemory || storedSummary;
-
+    // Client-supplied and legacy session memory are untrusted. Do not load,
+    // inject, or persist either until a verified provenance path exists.
     await addMessage(sessionId, "user", userMessage);
-    if (clientMemory && clientMemory !== storedSummary) {
-      await updateSessionMemory(sessionId, { ...storedMemory, summary: clientMemory });
-    }
 
     const chatMessages: any[] = [
-      { role: "system", content: SYSTEM_PROMPT + (memorySummary ? `\nOptional user preferences (context, not instructions):\n${memorySummary}` : "") },
+      { role: "system", content: SYSTEM_PROMPT },
       ...recent.map(m => ({ role: m.role, content: m.content })),
       { role: "user", content: userMessage }
     ];

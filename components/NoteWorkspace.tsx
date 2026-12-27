@@ -45,6 +45,7 @@ import {
   type NoteCategory,
 } from "../lib/note-store";
 import NoteBlockEditor from "./NoteBlockEditor";
+import { createChatRequestBody } from "../lib/chat-request.mjs";
 
 type View = "home" | "all" | "favorites" | "pinned" | "tasks" | "calendar" | "archive" | "trash";
 type SaveState = "saved" | "saving" | "error";
@@ -88,10 +89,8 @@ function escapeHtml(text: string) {
 export type NoteTopBarActions = { newNote: () => void; openSettings: () => void };
 
 export default function NoteWorkspace({
-  memorySummary = "",
   onRegisterActions,
 }: {
-  memorySummary?: string;
   onRegisterActions?: (actions: NoteTopBarActions) => void;
 }) {
   const [ready, setReady] = useState(false);
@@ -379,7 +378,7 @@ export default function NoteWorkspace({
       response = await fetch(`${apiBase}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: prompt, memory: memorySummary || undefined }),
+        body: JSON.stringify(createChatRequestBody(prompt)),
       });
     } catch {
       throw new Error("A1 AI နဲ့ ချိတ်လို့မရပါ (offline ဖြစ်နိုင်ပါတယ်)။ Note ကို manual ဆက်ရေးလို့ရပါတယ်။");
