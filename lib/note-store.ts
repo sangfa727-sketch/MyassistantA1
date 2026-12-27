@@ -218,7 +218,7 @@ export async function importNoteBundle(notes: Note[], categories: NoteCategory[]
         settled = true;
         reject(error instanceof Error ? error : new Error("Note backup import transaction failed."));
       };
-      let transaction: IDBTransaction;
+      let transaction: IDBTransaction | null = null;
       try {
         transaction = db.transaction(["notes", "categories", "attachments"], "readwrite");
         const noteStore = transaction.objectStore("notes");
@@ -232,6 +232,7 @@ export async function importNoteBundle(notes: Note[], categories: NoteCategory[]
         fail(error);
         return;
       }
+      if (!transaction) return;
       transaction.oncomplete = () => { if (!settled) { settled = true; resolve(); } };
       transaction.onabort = () => fail(transaction.error || new Error("Note backup import was rolled back."));
       transaction.onerror = () => fail(transaction.error || new Error("Note backup import transaction failed."));
