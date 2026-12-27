@@ -24,8 +24,9 @@ function Form() {
       if(path==="sign-up" && !verifyStep) { const result=await authClient.signUp.email({name:name.trim(),email:email.trim(),password}); if(result.data?.user && !result.data.user.emailVerified) { setVerifyStep(true); setMessage("Email သို့ပို့ထားသော OTP ကုဒ်ကို ထည့်ပါ။"); } else { setMessage("အကောင့်ဖွင့်ပြီးပါပြီ။ အကောင့်ဝင်နိုင်ပါပြီ။"); } }
       else if(path==="sign-up" && verifyStep) { const result=await (authClient as any).emailOtp.verifyEmail({email:email.trim(),otp}); if(result.error) throw result.error; setVerifyStep(false); setMessage("Email အတည်ပြုပြီးပါပြီ။ အကောင့်ဝင်နိုင်ပါပြီ။"); }
       else if(path==="sign-in") { await authClient.signIn.email({email:email.trim(),password}); router.replace("/account"); router.refresh(); }
-      else if(path==="forgot-password") { await (authClient as any).forgetPassword.emailOtp({email:email.trim()}); setOtpStep(true); setMessage("Password reset OTP ကို Email ပို့ပြီးပါပြီ။ ကုဒ်ကိုထည့်ပါ။"); }
-      else { const result=await (authClient as any).emailOtp.resetPassword({email:email.trim(),otp,password}); if(result.error) throw result.error; setOtpStep(false); setMessage("စကားဝှက်အသစ် သတ်မှတ်ပြီးပါပြီ။ အကောင့်ဝင်နိုင်ပါပြီ။"); }
+      else if(path==="forgot-password" && !otpStep) { await (authClient as any).forgetPassword.emailOtp({email:email.trim()}); setOtpStep(true); setMessage("Password reset OTP ကို Email ပို့ပြီးပါပြီ။ ကုဒ်နှင့် စကားဝှက်အသစ် ထည့်ပါ။"); }
+      else if(path==="forgot-password" && otpStep) { const result=await (authClient as any).emailOtp.resetPassword({email:email.trim(),otp,password}); if(result.error) throw result.error; setOtpStep(false); setMessage("စကားဝှက်အသစ် သတ်မှတ်ပြီးပါပြီ။ အကောင့်ဝင်နိုင်ပါပြီ။"); }
+      else { const token=search.get("token"); if(!token) throw new Error("Reset token မပါရှိပါ။"); await authClient.resetPassword({newPassword:password,token}); setMessage("စကားဝှက်အသစ် သတ်မှတ်ပြီးပါပြီ။"); }
     } catch(err) { setError(err instanceof Error ? err.message : "လုပ်ဆောင်မှု မအောင်မြင်ပါ။"); } finally { setBusy(false); }
   }
   if(!valid) return <main className="min-h-screen bg-slate-950 p-8 text-white">Auth စာမျက်နှာ မတွေ့ပါ။ <Link href="/">A1 သို့ပြန်ရန်</Link></main>;
@@ -39,8 +40,9 @@ function Form() {
       {<label className="block text-sm">Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-900 p-3"/></label>}
       {["sign-in","sign-up","reset-password"].includes(path) && <label className="block text-sm">စကားဝှက်<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-900 p-3"/></label>}
       </>}
+      {otpStep && <label className="block text-sm">စကားဝှက်အသစ်<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-900 p-3"/></label>}
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}{message && <p role="status" className="text-sm text-emerald-300">{message}</p>}
-      <button disabled={busy} className="w-full rounded-xl bg-indigo-500 p-3 font-semibold disabled:opacity-50">{busy?"လုပ်ဆောင်နေသည်…":verifyStep?"Email အတည်ပြုမည်":otpStep?"စကားဝှက်အသစ်သတ်မှတ်မည်":path==="sign-up"?"အကောင့်ဖွင့်မည်":path==="forgot-password"?"Reset Email ပို့မည်":path==="reset-password"?"စကားဝှက်အသစ်သိမ်းမည်":"အကောင့်ဝင်မည်"}</button>
+      <button disabled={busy} className="w-full rounded-xl bg-indigo-500 p-3 font-semibold disabled:opacity-50">{busy?"လုပ်ဆောင်နေသည်…":verifyStep?"Email အတည်ပြုမည်":otpStep?"စကားဝှက်အသစ်သတ်မှတ်မည်":path==="sign-up"?"အကောင့်ဖွင့်မည်":path==="forgot-password"&&!otpStep?"Reset OTP ပို့မည်":path==="reset-password"?"စကားဝှက်အသစ်သိမ်းမည်":"အကောင့်ဝင်မည်"}</button>
     </form><nav className="mt-5 flex flex-wrap gap-4 text-sm text-indigo-300">{path!=="sign-in"&&<Link href="/auth/sign-in">အကောင့်ဝင်ရန်</Link>}{path!=="sign-up"&&<Link href="/auth/sign-up">အကောင့်ဖွင့်ရန်</Link>}{path!=="forgot-password"&&<Link href="/auth/forgot-password">စကားဝှက်မေ့နေပါသလား?</Link>}</nav>
   </section></main>;
 }
