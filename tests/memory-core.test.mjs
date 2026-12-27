@@ -126,6 +126,13 @@ test("rejects backwards updates and invalid record inputs", () => {
   assert.throws(() => upsertMemoryRecord(first, { ...record(), confidence: NaN }), /validation/);
 });
 
+test("prevents changing a record's type, scope, or provenance through an update", () => {
+  const doc = upsertMemoryRecord(createMemoryDocument(), record());
+  assert.throws(() => upsertMemoryRecord(doc, record({ source: "assistant_inferred" })), /immutable/);
+  assert.throws(() => upsertMemoryRecord(doc, record({ scope: { kind: "business", key: "shop-a" } })), /immutable/);
+  assert.throws(() => upsertMemoryRecord(doc, record({ type: "business_knowledge" })), /immutable/);
+});
+
 test("retrieves only matching scope, type, confidence, and non-expired records", () => {
   const doc = upsertMemoryRecord(createMemoryDocument(), record({ expiresAt: "2026-01-03T00:00:00.000Z" }));
   const otherScope = record({ id: "mem-2", scope: { kind: "business", key: "shop-a" }, type: "business_knowledge", confidence: 0.5 });
@@ -138,6 +145,8 @@ test("retrieves only matching scope, type, confidence, and non-expired records",
   });
   assert.deepEqual(found.map((item) => item.id), ["mem-1"]);
   assert.equal(retrieveMemoryRecords(withOther, { now: "2026-01-04T00:00:00.000Z" }).length, 1);
+  assert.throws(() => retrieveMemoryRecords(withOther, { minConfidence: 2 }), /confidence/);
+  assert.throws(() => retrieveMemoryRecords(withOther, { type: "unknown" }), /type/);
 });
 
 test("expires records explicitly and increments revision only when records are removed", () => {
