@@ -627,6 +627,18 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
             categoryIdMap.set(raw.id, id);
             importedCategories.push({ ...raw, id });
           }
+          // Preserve category hierarchy when imported IDs are remapped.
+          const existingCategoryIds = new Set(categories.map((item) => item.id));
+          for (let index = 0; index < importedCategories.length; index++) {
+            const category = importedCategories[index];
+            importedCategories[index] = {
+              ...category,
+              parentId: category.parentId
+                ? categoryIdMap.get(category.parentId) || (existingCategoryIds.has(category.parentId) ? category.parentId : null)
+                : null,
+            };
+          }
+          const validCategoryIds = new Set([...existingCategoryIds, ...importedCategories.map((item) => item.id)]);
           const importedNotes: Note[] = [];
           const seenNoteIds = new Set<string>();
           for (const raw of data.notes as Note[]) {
@@ -638,7 +650,9 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
               ...newNote(),
               ...raw,
               id,
-              categoryId: raw.categoryId ? (categoryIdMap.get(raw.categoryId) || raw.categoryId) : null,
+              categoryId: raw.categoryId
+                ? (categoryIdMap.get(raw.categoryId) || (validCategoryIds.has(raw.categoryId) ? raw.categoryId : null))
+                : null,
             });
           }
           const importedAttachments: NoteAttachment[] = [];
