@@ -173,3 +173,32 @@ test("accounting checks preserve negative equity and expose sub-cent imbalances"
   assert.equal(smallDifference.outputs.balanceDifference, "0.004");
   assert.equal(smallDifference.outputs.balanced, false);
 });
+test("formula request and input objects reject hostile properties before reading values", () => {
+  let topLevelGetterExecuted = false;
+  const hostileRequest = Object.defineProperty({}, "formulaId", {
+    enumerable: true,
+    get() { topLevelGetterExecuted = true; return "business.gross-profit"; }
+  });
+  assert.throws(() => calculateBusinessFormula(hostileRequest), { code: "INVALID_FORMULA_REQUEST" });
+  assert.equal(topLevelGetterExecuted, false);
+
+  let inputGetterExecuted = false;
+  const hostileInputs = Object.defineProperties({}, {
+    revenue: { enumerable: true, get() { inputGetterExecuted = true; return "10"; } },
+    costOfGoodsSold: { enumerable: true, value: "5" }
+  });
+  assert.throws(() => calculateBusinessFormula({ formulaId: "business.gross-profit", inputs: hostileInputs }), { code: "INVALID_INPUTS" });
+  assert.equal(inputGetterExecuted, false);
+
+  const symbolInputs = { revenue: "10", costOfGoodsSold: "5" };
+  symbolInputs[Symbol("hidden")] = "1";
+  assert.throws(() => calculateBusinessFormula({ formulaId: "business.gross-profit", inputs: symbolInputs }), { code: "INVALID_INPUTS" });
+
+  const hiddenInputs = { revenue: "10", costOfGoodsSold: "5" };
+  Object.defineProperty(hiddenInputs, "hidden", { value: "1", enumerable: false });
+  assert.throws(() => calculateBusinessFormula({ formulaId: "business.gross-profit", inputs: hiddenInputs }), { code: "INVALID_INPUTS" });
+
+  assert.throws(() => calculateBusinessFormula({
+    formulaId: "business.gross-profit", inputs: { revenue: "10", costOfGoodsSold: "5" }, extra: true
+  }), { code: "UNEXPECTED_FORMULA_FIELD" });
+});
