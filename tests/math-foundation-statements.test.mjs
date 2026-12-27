@@ -73,3 +73,48 @@ test("statement arithmetic remains exact below currency minor-unit precision", (
   assert.equal(income.netIncome, "0.004");
   assert.equal(flow.closingCash, "0.004");
 });
+
+test("statement builders reject hostile top-level getters without executing them", () => {
+  let executed = false;
+  const income = { periodStart: "2026-12-01", periodEnd: "2026-12-31" };
+  Object.defineProperty(income, "entries", { enumerable: true, get() { executed = true; return []; } });
+  assert.throws(() => buildIncomeStatement(income), { code: "INVALID_STATEMENT_INPUT" });
+  const flow = { entries: [], periodStart: "2026-12-01", periodEnd: "2026-12-31", openingCash: "0", cashAccountCodes: ["1000"] };
+  Object.defineProperty(flow, "activityByAccount", { enumerable: true, get() { executed = true; return {}; } });
+  assert.throws(() => buildCashFlowStatement(flow), { code: "INVALID_STATEMENT_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("statement builders reject symbols, hidden fields and unknown top-level fields", () => {
+  const income = { entries: [], periodStart: "2026-12-01", periodEnd: "2026-12-31", extra: true };
+  assert.throws(() => buildIncomeStatement(income), { code: "UNEXPECTED_STATEMENT_INPUT" });
+  const symbolic = { entries: [], periodStart: "2026-12-01", periodEnd: "2026-12-31" };
+  symbolic[Symbol("hidden")] = true;
+  assert.throws(() => buildIncomeStatement(symbolic), { code: "INVALID_STATEMENT_INPUT" });
+  const hidden = { entries: [], periodStart: "2026-12-01", periodEnd: "2026-12-31" };
+  Object.defineProperty(hidden, "hidden", { value: true });
+  assert.throws(() => buildIncomeStatement(hidden), { code: "INVALID_STATEMENT_INPUT" });
+});
+
+test("statement journal collections and entries reject accessors and custom properties", () => {
+  const hostileEntry = {};
+  Object.defineProperty(hostileEntry, "date", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => buildIncomeStatement({ entries: [hostileEntry], periodStart: "2026-12-01", periodEnd: "2026-12-31" }), { code: "INVALID_JOURNAL_ENTRY" });
+  const entries = [];
+  Object.defineProperty(entries, "extra", { value: true });
+  assert.throws(() => buildIncomeStatement({ entries, periodStart: "2026-12-01", periodEnd: "2026-12-31" }), { code: "INVALID_JOURNAL_ENTRIES" });
+});
+
+test("cash flow mappings and cash account arrays reject hostile properties", () => {
+  const base = { entries: [], periodStart: "2026-12-01", periodEnd: "2026-12-31", openingCash: "0", cashAccountCodes: ["1000"], activityByAccount: {} };
+  const mapping = {};
+  Object.defineProperty(mapping, "4000", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: mapping }), { code: "INVALID_ACTIVITY_MAPPING" });
+  const symbolic = { "4000": "operating" };
+  symbolic[Symbol("mapping")] = "investing";
+  assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: symbolic }), { code: "INVALID_ACTIVITY_MAPPING" });
+  assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: undefined }), { code: "INVALID_ACTIVITY_MAPPING" });
+  const cashCodes = ["1000"];
+  Object.defineProperty(cashCodes, "extra", { value: "2000" });
+  assert.throws(() => buildCashFlowStatement({ ...base, cashAccountCodes: cashCodes }), { code: "INVALID_CASH_ACCOUNTS" });
+});
