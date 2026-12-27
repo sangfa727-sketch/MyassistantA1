@@ -32,6 +32,7 @@ import {
   deleteAttachment,
   deleteCategory,
   deleteNoteForever,
+  importNoteBundle,
   loadAllAttachments,
   loadAttachments,
   loadCategories,
