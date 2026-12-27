@@ -578,12 +578,13 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
       setNotice(error instanceof Error ? `Backup မထုတ်နိုင်ပါ: Attachment များကို မဖတ်နိုင်ပါ။ ${error.message}` : "Backup မထုတ်နိုင်ပါ။");
       return;
     }
-    let encoded: Array<{ id: string; noteId: string; name: string; type: string; size: number; createdAt: number; dataUrl: string }>;
+    type EncodedAttachment = { id: string; noteId: string; name: string; type: string; size: number; createdAt: number; dataUrl: string };
+    let encoded: EncodedAttachment[];
     try {
       encoded = await Promise.all(
         allAttachments.map(
           (a) =>
-            new Promise((resolve, reject) => {
+            new Promise<EncodedAttachment>((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () => {
                 if (typeof reader.result !== "string") {
