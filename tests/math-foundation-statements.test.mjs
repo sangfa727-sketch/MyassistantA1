@@ -113,6 +113,7 @@ test("cash flow mappings and cash account arrays reject hostile properties", () 
   const symbolic = { "4000": "operating" };
   symbolic[Symbol("mapping")] = "investing";
   assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: symbolic }), { code: "INVALID_ACTIVITY_MAPPING" });
+  assert.throws(() => buildCashFlowStatement({ ...base, activityByAccount: undefined }), { code: "INVALID_ACTIVITY_MAPPING" });
   const cashCodes = ["1000"];
   Object.defineProperty(cashCodes, "extra", { value: "2000" });
   assert.throws(() => buildCashFlowStatement({ ...base, cashAccountCodes: cashCodes }), { code: "INVALID_CASH_ACCOUNTS" });
