@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import A1Robot3D from "./A1Robot3D";
+import A1OwlCompanion from "./A1OwlCompanion";
 
 type RobotState = "idle" | "thinking" | "listening" | "speaking";
-export type WidgetVariant = "glass" | "robot";
+export type WidgetVariant = "glass" | "robot" | "owl";
 
 type Props = {
   embedded?: boolean;
@@ -106,7 +107,7 @@ export default function A1RobotWidget({
     const target = event.currentTarget;
     pokeTimerRef.current = window.setTimeout(() => {
       setRobotReaction("💙");
-      target.querySelector(".a1-robot-3d-stage")?.dispatchEvent(new CustomEvent("a1:poke"));
+      target.querySelector(".a1-robot-3d-stage, .a1-owl-stage")?.dispatchEvent(new CustomEvent("a1:poke"));
     }, 380);
     gestureStart.current = {
       x: event.clientX,
@@ -213,7 +214,7 @@ export default function A1RobotWidget({
           {pickerOpen && (
             <div className="widget-picker-menu" role="menu">
               <button className="widget-option active" onClick={() => choose("glass")} role="menuitem">◇ <span>Glassmorphism</span><b>✓</b></button>
-              <button className="widget-option" onClick={() => choose("robot")} role="menuitem">🤖 <span>Cute Robot</span></button>
+              <button className="widget-option" onClick={() => choose("robot")} role="menuitem">🤖 <span>Cute Robot</span></button><button className="widget-option" onClick={() => choose("owl")} role="menuitem">🦉 <span>ဇီးကွက်လေး</span></button>
             </div>
           )}
         </div>
@@ -235,7 +236,7 @@ export default function A1RobotWidget({
         {pickerOpen && (
           <div className="widget-picker-menu" role="menu">
             <button className="widget-option" onClick={() => choose("glass")} role="menuitem">◇ <span>Glassmorphism</span></button>
-            <button className="widget-option active" onClick={() => choose("robot")} role="menuitem">🤖 <span>Cute Robot</span><b>✓</b></button>
+            <button className={"widget-option" + (variant === "robot" ? " active" : "")} onClick={() => choose("robot")} role="menuitem">🤖 <span>Cute Robot</span>{variant === "robot" && <b>✓</b>}</button><button className={"widget-option" + (variant === "owl" ? " active" : "")} onClick={() => choose("owl")} role="menuitem">🦉 <span>ဇီးကွက်လေး</span>{variant === "owl" && <b>✓</b>}</button>
           </div>
         )}
       </div>
@@ -263,13 +264,17 @@ export default function A1RobotWidget({
         aria-label="A1 Assistant ဖွင့်ရန် — robot ကို သဘာဝကျကျ လှည့်ကြည့်ရန် drag လုပ်ပါ"
       >
         <span className={`robot-reaction ${robotReaction ? "show" : ""}`} aria-hidden="true">{robotReaction}</span>
-        <A1Robot3D
-          state={state}
-          bodyYaw={bodyYaw}
-          bodyPitch={bodyPitch}
-          headYaw={headYaw}
-          headPitch={headPitch}
-        />
+        {variant === "owl" ? (
+          <A1OwlCompanion state={state} />
+        ) : (
+          <A1Robot3D
+            state={state}
+            bodyYaw={bodyYaw}
+            bodyPitch={bodyPitch}
+            headYaw={headYaw}
+            headPitch={headPitch}
+          />
+        )}
       </button>
 
       <button className="robot-mic" onClick={onVoice} aria-label="A1 voice input">🎙</button>

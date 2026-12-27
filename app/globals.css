@@ -1194,3 +1194,24 @@ html[data-theme="light"] .hr-status button.active.absent{color:#dc2626}
   .salary-result span{white-space:normal;text-align:right}
 }
 @media(prefers-reduced-motion:reduce){.cell-menu{animation:none}.note-sheet-actions button{transition:none}}
+
+/* A1 owl accountant companion (exact generated artwork, pose + motion) */
+.a1-owl-stage{position:relative;display:flex;align-items:flex-end;justify-content:center;width:100%;height:100%;min-height:180px;overflow:visible}
+.a1-owl-motion{display:block;height:88%;transition:transform 2.1s cubic-bezier(.45,.05,.35,1);will-change:transform}
+.a1-owl-img{height:100%;width:auto;max-width:100%;object-fit:contain;pointer-events:none;user-select:none;animation:owl-breathe 3.2s ease-in-out infinite;transform-origin:50% 92%}
+.a1-owl-shadow{position:absolute;bottom:2%;left:50%;width:44%;height:14px;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(0,0,0,.28),transparent 70%);border-radius:50%}
+.owl-wave .a1-owl-img{animation:owl-wave 1.1s ease-in-out infinite}
+.owl-writing .a1-owl-img{animation:owl-write .9s ease-in-out infinite}
+.owl-celebrate .a1-owl-img{animation:owl-celebrate .62s ease-in-out infinite}
+.owl-doze .a1-owl-img{animation:owl-doze 2.6s ease-in-out infinite}
+.owl-stroll .a1-owl-img{animation:owl-stroll .55s ease-in-out infinite}
+.owl-state-listening .a1-owl-img{animation:owl-listen 2.2s ease-in-out infinite}
+.owl-state-speaking .a1-owl-img{animation:owl-speak .8s ease-in-out infinite}
+@keyframes owl-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.018,1.03)}}
+@keyframes owl-wave{0%,100%{transform:rotate(-2.4deg)}50%{transform:rotate(2.4deg) translateY(-4px)}}
+@keyframes owl-listen{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(-6.5deg) translateY(2px)}}
+@keyframes owl-write{0%,100%{transform:rotate(0deg) translateY(0)}50%{transform:rotate(.8deg) translateY(3px)}}
+@keyframes owl-celebrate{0%,100%{transform:translateY(0) scale(1)}45%{transform:translateY(-16px) scale(1.03)}}
+@keyframes owl-doze{0%,100%{transform:rotate(0deg)}50%{transform:rotate(2.6deg) translateY(4px)}}
+@keyframes owl-stroll{0%,100%{transform:rotate(-2.6deg) translateY(0)}50%{transform:rotate(2.6deg) translateY(-5px)}}
+@keyframes owl-speak{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg) translateY(-3px)}}
