@@ -58,3 +58,50 @@ test("portfolio risk remains bounded at maximum precision and long sample window
   assert.equal(result.precision, 12);
   assert.ok(Number(result.concentrationHHI) > 0);
 });
+
+
+test("portfolio risk rejects hostile top-level and nested getters before executing them", () => {
+  let topLevelExecuted = false;
+  const hostileInput = Object.defineProperty({}, "positions", {
+    enumerable: true,
+    get() { topLevelExecuted = true; return sample; }
+  });
+  assert.throws(() => calculatePortfolioRisk(hostileInput), { code: "INVALID_PORTFOLIO_RISK_INPUT" });
+  assert.equal(topLevelExecuted, false);
+
+  let nestedExecuted = false;
+  const hostilePosition = Object.defineProperty({ weight: "0.5", returns: ["0", "0", "0"] }, "id", {
+    enumerable: true,
+    get() { nestedExecuted = true; return "A"; }
+  });
+  assert.throws(() => calculatePortfolioRisk({ positions: [hostilePosition, { id: "B", weight: "0.5", returns: ["0", "0", "0"] }] }), { code: "INVALID_PORTFOLIO_POSITION" });
+  assert.equal(nestedExecuted, false);
+});
+
+test("portfolio risk rejects symbol, hidden, and unknown properties", () => {
+  const withSymbol = { positions: sample, [Symbol("hidden")]: true };
+  assert.throws(() => calculatePortfolioRisk(withSymbol), { code: "INVALID_PORTFOLIO_RISK_INPUT" });
+
+  const withHidden = { positions: sample };
+  Object.defineProperty(withHidden, "hidden", { value: true, enumerable: false });
+  assert.throws(() => calculatePortfolioRisk(withHidden), { code: "INVALID_PORTFOLIO_RISK_INPUT" });
+
+  const positionWithSymbol = { id: "A", weight: "0.5", returns: ["0", "0", "0"], [Symbol("hidden")]: true };
+  assert.throws(() => calculatePortfolioRisk({ positions: [positionWithSymbol, { id: "B", weight: "0.5", returns: ["0", "0", "0"] }] }), { code: "INVALID_PORTFOLIO_POSITION" });
+});
+
+test("portfolio risk rejects arrays with accessors or custom properties", () => {
+  const accessorReturns = ["0", "0", "0"];
+  Object.defineProperty(accessorReturns, "1", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => calculatePortfolioRisk({ positions: [
+    { id: "A", weight: "0.5", returns: accessorReturns },
+    { id: "B", weight: "0.5", returns: ["0", "0", "0"] }
+  ] }), { code: "INVALID_PORTFOLIO_RETURNS" });
+
+  const customPositions = [
+    { id: "A", weight: "0.5", returns: ["0", "0", "0"] },
+    { id: "B", weight: "0.5", returns: ["0", "0", "0"] }
+  ];
+  customPositions.extra = true;
+  assert.throws(() => calculatePortfolioRisk({ positions: customPositions }), { code: "INVALID_PORTFOLIO_POSITIONS" });
+});
