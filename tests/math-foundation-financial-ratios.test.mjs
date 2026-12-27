@@ -66,3 +66,30 @@ test("validates sections, unknown fields and precision", () => {
   assert.throws(() => calculateFinancialRatios({ balanceSheet: { cash: "not-money" } }), { code: "INVALID_DECIMAL" });
   assert.throws(() => calculateFinancialRatios({ precision: 31 }), { code: "INVALID_PRECISION" });
 });
+
+test("rejects hostile top-level and nested accessors without executing them", () => {
+  let executed = false;
+  const topLevel = {};
+  Object.defineProperty(topLevel, "incomeStatement", {
+    enumerable: true,
+    get() { executed = true; return { revenue: "100" }; }
+  });
+  assert.throws(() => calculateFinancialRatios(topLevel), { code: "INVALID_FINANCIAL_INPUT" });
+  assert.equal(executed, false);
+
+  const nested = {};
+  Object.defineProperty(nested, "revenue", {
+    enumerable: true,
+    get() { executed = true; return "100"; }
+  });
+  assert.throws(() => calculateFinancialRatios({ incomeStatement: nested }), { code: "INVALID_FINANCIAL_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("rejects symbol and non-enumerable properties in financial ratio inputs", () => {
+  const nested = { revenue: "100" };
+  Object.defineProperty(nested, "hidden", { value: "1", enumerable: false });
+  assert.throws(() => calculateFinancialRatios({ incomeStatement: nested }), { code: "INVALID_FINANCIAL_INPUT" });
+  assert.throws(() => calculateFinancialRatios({ incomeStatement: { revenue: "100", [Symbol("x")]: "1" } }), { code: "INVALID_FINANCIAL_INPUT" });
+  assert.throws(() => calculateFinancialRatios({ [Symbol("x")]: true }), { code: "INVALID_FINANCIAL_INPUT" });
+});
