@@ -23,6 +23,11 @@ test("accepts current v1 backups and older v1 records with omitted optional fiel
   })).categories.length, 1);
 });
 
+test("accepts valid journal dates and rejects impossible calendar dates", () => {
+  assert.doesNotThrow(() => validateNoteBackupData(backup({ notes: [note({ journalDate: "2026-12-28" })] })));
+  assert.throws(() => validateNoteBackupData(backup({ notes: [note({ journalDate: "2026-02-30" })] })));
+});
+
 test("rejects malformed note field types and invalid timestamps", () => {
   for (const bad of [
     note({ tags: ["ok", 2] }),
