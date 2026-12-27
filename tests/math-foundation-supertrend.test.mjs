@@ -82,3 +82,56 @@ test("Supertrend rejects invalid OHLC, timestamps, sparse arrays and unknown can
 test("Supertrend reports no premature values when history is shorter than its period", () => {
   assert.throws(() => calculateSupertrend({ candles: candles.slice(0, 1), period: 2 }), { code: "INVALID_SUPERTREND_CANDLES" });
 });
+
+
+test("Supertrend rejects hostile top-level and candle data properties without invoking getters", () => {
+  let invoked = false;
+  const topLevelGetter = {};
+  Object.defineProperty(topLevelGetter, "candles", { enumerable: true, get() { invoked = true; return candles; } });
+  assert.throws(() => calculateSupertrend(topLevelGetter), e => e.code === "INVALID_SUPERTREND_INPUT");
+  assert.equal(invoked, false);
+
+  const topLevelSymbol = { candles };
+  Object.defineProperty(topLevelSymbol, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateSupertrend(topLevelSymbol), e => e.code === "INVALID_SUPERTREND_INPUT");
+
+  const hiddenTopLevel = { candles };
+  Object.defineProperty(hiddenTopLevel, "period", { value: 2, enumerable: false });
+  assert.throws(() => calculateSupertrend(hiddenTopLevel), e => e.code === "INVALID_SUPERTREND_INPUT");
+
+  const candleGetter = {};
+  Object.defineProperties(candleGetter, {
+    high: { enumerable: true, value: "10" },
+    low: { enumerable: true, value: "8" },
+    close: { enumerable: true, get() { invoked = true; return "9"; } }
+  });
+  assert.throws(() => calculateSupertrend({ candles: [candleGetter], period: 1 }), e => e.code === "INVALID_SUPERTREND_INPUT");
+  assert.equal(invoked, false);
+
+  const candleSymbol = { high: "10", low: "8", close: "9" };
+  candleSymbol[Symbol("extra")] = true;
+  assert.throws(() => calculateSupertrend({ candles: [candleSymbol], period: 1 }), e => e.code === "INVALID_SUPERTREND_INPUT");
+
+  const hiddenCandle = { high: "10", low: "8", close: "9" };
+  Object.defineProperty(hiddenCandle, "timestamp", { value: 1, enumerable: false });
+  assert.throws(() => calculateSupertrend({ candles: [hiddenCandle], period: 1 }), e => e.code === "INVALID_SUPERTREND_INPUT");
+});
+
+test("Supertrend rejects accessor, custom-property and symbol candle arrays", () => {
+  let invoked = false;
+  const accessorArray = new Array(1);
+  Object.defineProperty(accessorArray, "0", { enumerable: true, get() { invoked = true; return candles[0]; } });
+  assert.throws(() => calculateSupertrend({ candles: accessorArray, period: 1 }), e => e.code === "INVALID_SUPERTREND_CANDLES");
+  assert.equal(invoked, false);
+
+  const customArray = [candles[0]];
+  customArray.extra = true;
+  assert.throws(() => calculateSupertrend({ candles: customArray, period: 1 }), e => e.code === "INVALID_SUPERTREND_CANDLES");
+
+  const symbolArray = [candles[0]];
+  symbolArray[Symbol("extra")] = true;
+  assert.throws(() => calculateSupertrend({ candles: symbolArray, period: 1 }), e => e.code === "INVALID_SUPERTREND_CANDLES");
+
+  const subclassArray = new (class extends Array {})(candles[0]);
+  assert.throws(() => calculateSupertrend({ candles: subclassArray, period: 1 }), e => e.code === "INVALID_SUPERTREND_CANDLES");
+});
