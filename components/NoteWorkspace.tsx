@@ -280,14 +280,14 @@ export default function NoteWorkspace({
   async function createNote(partial: Partial<Note> = {}, open = true) {
     if (open && draftRef.current) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      await persist(draftRef.current);
+      if (!(await persist(draftRef.current))) return null;
     }
     const note = newNote(
       partial.categoryId === undefined && categoryFilterRef.current
         ? { ...partial, categoryId: categoryFilterRef.current }
         : partial
     );
-    await persist(note);
+    if (!(await persist(note))) return null;
     if (open) {
       setTagsText(note.tags.join(", "));
       setDraft(note);
@@ -298,7 +298,7 @@ export default function NoteWorkspace({
 
   async function openNote(note: Note) {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (draftRef.current && draftRef.current.id !== note.id) await persist(draftRef.current);
+    if (draftRef.current && draftRef.current.id !== note.id && !(await persist(draftRef.current))) return;
     setTagsText(note.tags.join(", "));
     setDraft(note);
     setAiResult(null);
@@ -331,14 +331,15 @@ export default function NoteWorkspace({
     setFocusMode(false);
   }
 
-  async function patchNote(note: Note, patch: Partial<Note>) {
+  async function patchNote(note: Note, patch: Partial<Note>): Promise<boolean> {
     const next = { ...note, ...patch, updatedAt: Date.now() };
+    if (!(await persist(next))) return false;
     if (draftRef.current?.id === note.id) setDraft(next);
-    await persist(next);
+    return true;
   }
 
   async function trashNote(note: Note) {
-    await patchNote(note, { trashedAt: Date.now() });
+    if (!(await patchNote(note, { trashedAt: Date.now() }))) return;
     if (draftRef.current?.id === note.id) setDraft(null);
     setNotice("Trash ထဲ ရွှေ့လိုက်ပါပြီ။ ပြန်ယူလို့ရပါတယ်။");
   }
@@ -599,7 +600,7 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
             const exists = notes.some((n) => n.id === raw.id);
             const note: Note = { ...newNote(), ...raw, id: exists ? crypto.randomUUID() : raw.id };
             idMap.set(raw.id, note.id);
-            await persist(note);
+            if (!(await persist(note))) throw new Error("Import note ကို storage ထဲ မသိမ်းနိုင်ပါ။");
           }
           for (const raw of (data.categories || []) as NoteCategory[]) {
             if (!categories.some((c) => c.id === raw.id)) {
@@ -610,7 +611,7 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
           for (const raw of data.attachments || []) {
             if (!raw.dataUrl) continue;
             const blob = await (await fetch(raw.dataUrl)).blob();
-            await saveAttachment({ id: crypto.randomUUID(), noteId: idMap.get(raw.noteId) || raw.noteId, name: raw.name, type: raw.type, size: raw.size, createdAt: raw.createdAt, blob }).catch(() => {});
+            await saveAttachment({ id: crypto.randomUUID(), noteId: idMap.get(raw.noteId) || raw.noteId, name: raw.name, type: raw.type, size: raw.size, createdAt: raw.createdAt, blob });
           }
           setNotice("Backup ကို ပြန်ထည့်ပြီးပါပြီ။");
         } else {
@@ -644,7 +645,9 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (draftRef.current) void saveNote(draftRef.current).catch(() => {});
+    if (draftRef.current) void saveNote(draftRef.current).catch(() => {
+      // Unmount cannot display a notice; the editor reports failures during normal saves.
+    });
   }, []);
 
   useEffect(() => {
