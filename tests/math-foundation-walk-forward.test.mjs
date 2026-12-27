@@ -45,3 +45,57 @@ test("walk-forward enforces minimum OOS sample size and precision bounds", () =>
   assert.throws(() => evaluateWalkForwardStrategy({ ...sample, minimumOutOfSampleTrades: 4 }), { code: "INSUFFICIENT_OUT_OF_SAMPLE_TRADES" });
   assert.throws(() => evaluateWalkForwardStrategy({ ...sample, precision: 9 }), { code: "INVALID_PRECISION" });
 });
+
+
+test("walk-forward rejects hostile top-level and fold getters without executing them", () => {
+  let topExecuted = false;
+  const top = { ...sample };
+  Object.defineProperty(top, "folds", { enumerable: true, get() { topExecuted = true; return sample.folds; } });
+  assert.throws(() => evaluateWalkForwardStrategy(top), { code: "INVALID_WALK_FORWARD_INPUT" });
+  assert.equal(topExecuted, false);
+
+  let foldExecuted = false;
+  const fold = { ...sample.folds[0] };
+  Object.defineProperty(fold, "inSampleReturnsR", { enumerable: true, get() { foldExecuted = true; return [1]; } });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: [fold, sample.folds[1]] }), { code: "INVALID_WALK_FORWARD_FOLD" });
+  assert.equal(foldExecuted, false);
+});
+
+test("walk-forward rejects hidden and symbol properties on input and fold objects", () => {
+  const symbolInput = { ...sample };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => evaluateWalkForwardStrategy(symbolInput), { code: "INVALID_WALK_FORWARD_INPUT" });
+  const hiddenFold = { ...sample.folds[0] };
+  Object.defineProperty(hiddenFold, "hidden", { value: true });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: [hiddenFold, sample.folds[1]] }), { code: "INVALID_WALK_FORWARD_FOLD" });
+  const symbolFold = { ...sample.folds[0] };
+  Object.defineProperty(symbolFold, Symbol("hidden"), { value: true });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: [symbolFold, sample.folds[1]] }), { code: "INVALID_WALK_FORWARD_FOLD" });
+});
+
+test("walk-forward rejects accessor, symbol, and custom properties in fold and return arrays", () => {
+  const accessorFolds = [sample.folds[0], sample.folds[1]];
+  Object.defineProperty(accessorFolds, "0", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: accessorFolds }), { code: "INVALID_WALK_FORWARD_FOLDS" });
+
+  const accessorReturns = [1, 2];
+  Object.defineProperty(accessorReturns, "0", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: [
+    { inSampleReturnsR: [1], outOfSampleReturnsR: [1] },
+    { inSampleReturnsR: [1], outOfSampleReturnsR: accessorReturns }
+  ] }), { code: "INVALID_WALK_FORWARD_SERIES" });
+
+  const customReturns = [1, 2];
+  Object.defineProperty(customReturns, "extra", { value: true });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: [
+    { inSampleReturnsR: [1], outOfSampleReturnsR: customReturns },
+    sample.folds[1]
+  ] }), { code: "INVALID_WALK_FORWARD_SERIES" });
+
+  const symbolReturns = [1, 2];
+  Object.defineProperty(symbolReturns, Symbol("hidden"), { value: true });
+  assert.throws(() => evaluateWalkForwardStrategy({ folds: [
+    { inSampleReturnsR: [1], outOfSampleReturnsR: symbolReturns },
+    sample.folds[1]
+  ] }), { code: "INVALID_WALK_FORWARD_SERIES" });
+});
