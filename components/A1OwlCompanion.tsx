@@ -7,14 +7,17 @@
 // writing while thinking, celebrate when the answer arrives, dozing
 // off when idle, and a hands-behind-back stroll.
 import { useEffect, useRef, useState } from "react";
-import { OWL_CELEBRATE, OWL_DOZE, OWL_IDLE, OWL_WAVE, OWL_WRITING } from "./owl-poses";
+import { OWL_BLINK, OWL_CELEBRATE, OWL_DOZE, OWL_IDLE, OWL_WAVE, OWL_WAVE2, OWL_WAVE3, OWL_WRITING } from "./owl-poses";
 
 export type OwlState = "idle" | "listening" | "thinking" | "speaking";
 type Pose = "idle" | "wave" | "writing" | "celebrate" | "doze" | "stroll";
 
-const POSE_SRC: Record<Exclude<Pose, "stroll">, string> = {
+const POSE_SRC: Record<Exclude<Pose, "stroll"> | "blink" | "wave2" | "wave3", string> = {
   idle: OWL_IDLE,
+  blink: OWL_BLINK,
   wave: OWL_WAVE,
+  wave2: OWL_WAVE2,
+  wave3: OWL_WAVE3,
   writing: OWL_WRITING,
   celebrate: OWL_CELEBRATE,
   doze: OWL_DOZE,
@@ -93,7 +96,32 @@ export default function A1OwlCompanion({ state }: { state: OwlState }) {
     return () => el.removeEventListener("a1:poke", onPoke);
   }, []);
 
-  const active = pose === "stroll" ? "idle" : pose;
+  // Blinking + wing-only waving: swap frames, body stays still.
+  const [blinking, setBlinking] = useState(false);
+  const [waveFrame, setWaveFrame] = useState(0);
+  useEffect(() => {
+    let t: number;
+    const loop = () => {
+      t = window.setTimeout(() => {
+        setBlinking(true);
+        window.setTimeout(() => setBlinking(false), 150);
+        loop();
+      }, 2400 + Math.random() * 2800);
+    };
+    loop();
+    return () => window.clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (pose !== "wave") return;
+    const id = window.setInterval(() => setWaveFrame((f) => (f + 1) % 4), 300);
+    return () => window.clearInterval(id);
+  }, [pose]);
+  const waveFrames = ["wave", "wave2", "wave", "wave3"] as const;
+  const active =
+    pose === "wave" ? waveFrames[waveFrame]
+    : pose === "stroll" ? "idle"
+    : pose === "idle" && blinking ? "blink"
+    : pose;
   return (
     <span ref={stageRef} className="a1-owl-stage" aria-hidden="true">
       <span className="a1-owl-sparkles" aria-hidden="true">
