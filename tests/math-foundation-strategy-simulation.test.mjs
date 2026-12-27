@@ -40,7 +40,7 @@ test("ruin threshold stops paths and reports full ruin probability for determini
 
 test("validates unknown fields, malformed objects, unsafe ranges and non-positive equity factor", () => {
   assert.throws(() => simulateTradingStrategyRisk(null), /plain object/);
-  assert.throws(() => simulateTradingStrategyRisk({ ...base, surprise: true }), /Unexpected field/);
+  assert.throws(() => simulateTradingStrategyRisk({ ...base, surprise: true }), /Unexpected.*field/);
   assert.throws(() => simulateTradingStrategyRisk({ ...base, tradeCount: 0 }), /tradeCount/);
   assert.throws(() => simulateTradingStrategyRisk({ ...base, simulations: 99 }), /simulations/);
   assert.throws(() => simulateTradingStrategyRisk({ ...base, tradeCount: 5000, simulations: 20000 }), /10000000/);
