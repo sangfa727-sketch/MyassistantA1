@@ -756,6 +756,26 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
     let nextBlinkAt = 2.5;
     let blinkUntil = 0;
 
+    // --- Personality ---------------------------------------------------
+    // A1 is a companion, not a statue: it greets with a wave when it
+    // appears, then cycles small idle behaviors (curious tilt, happy
+    // wiggle, stretch, sleepy nod, polite nod) at irregular intervals,
+    // and reacts happily to a press-and-hold poke. Working (thinking)
+    // keeps the holographic typing pose; behaviors only own idle.
+    type Behavior = "wave" | "curious" | "happy" | "stretch" | "sleepy" | "nod";
+    const BEHAVIORS: Behavior[] = ["curious", "happy", "stretch", "sleepy", "nod", "wave"];
+    let behavior: Behavior = "wave"; // greeting wave on appear
+    let behaviorStart = 0.5;
+    let behaviorDur = 2.2;
+    let nextBehaviorAt = 7;
+    const onPoke = () => {
+      behavior = "happy";
+      behaviorStart = clock.getElapsedTime();
+      behaviorDur = 1.8;
+      nextBehaviorAt = behaviorStart + behaviorDur + 5 + Math.random() * 4;
+    };
+    host.addEventListener("a1:poke", onPoke);
+
     const resize = () => {
       const width = Math.max(160, host.clientWidth || 220);
       const height = Math.max(190, host.clientHeight || 260);
@@ -827,6 +847,71 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
           rightArmRef.current?.rotation.set(0, 0, relax);
           leftElbowRef.current?.rotation.set(0, 0, 0);
           rightElbowRef.current?.rotation.set(0, 0, 0);
+          leftWristRef.current?.rotation.set(0, 0, 0);
+          rightWristRef.current?.rotation.set(0, 0, 0);
+          mouth.scale.x = 1;
+          cheekMat.emissiveIntensity = 1.2;
+
+          // Schedule the next idle behavior.
+          if (elapsed >= nextBehaviorAt) {
+            const choices = BEHAVIORS.filter((b) => b !== behavior);
+            behavior = choices[Math.floor(Math.random() * choices.length)];
+            behaviorStart = elapsed;
+            behaviorDur = 1.8 + Math.random() * 0.8;
+            nextBehaviorAt = elapsed + behaviorDur + 4.5 + Math.random() * 4.5;
+          }
+          const bp = (elapsed - behaviorStart) / behaviorDur;
+          if (bp >= 0 && bp <= 1) {
+            const e = Math.sin(bp * Math.PI); // smooth in/out envelope
+            const L = leftArmRef.current, R = rightArmRef.current;
+            const LE = leftElbowRef.current, RE = rightElbowRef.current;
+            const LW = leftWristRef.current, RW = rightWristRef.current;
+            if (behavior === "wave") {
+              // Right arm up, wrist waving, head tilted, happy eyes.
+              if (R) R.rotation.z = -2.45 * e;
+              if (RE) RE.rotation.z = -0.25 * e;
+              if (RW) RW.rotation.z = Math.sin(elapsed * 9) * 0.55 * e;
+              head.rotation.z += 0.14 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.55 * e;
+              cheekMat.emissiveIntensity = 1.2 + 1.1 * e;
+              mouth.scale.x = 1 + 0.35 * e;
+            } else if (behavior === "curious") {
+              head.rotation.z += 0.24 * e;
+              head.rotation.y += 0.3 * e;
+              if (L) L.rotation.z = 0.55 * e;
+              if (LE) LE.rotation.x = -0.9 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.12 + 0.18 * e;
+            } else if (behavior === "happy") {
+              body.rotation.z = Math.sin(elapsed * 10) * 0.045 * e;
+              if (L) L.rotation.z = 0.9 * e;
+              if (R) R.rotation.z = -0.9 * e;
+              if (LW) LW.rotation.z = Math.sin(elapsed * 10) * 0.3 * e;
+              if (RW) RW.rotation.z = -Math.sin(elapsed * 10) * 0.3 * e;
+              head.rotation.z += Math.sin(elapsed * 10) * 0.06 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.6 * e;
+              cheekMat.emissiveIntensity = 1.2 + 1.4 * e;
+              mouth.scale.x = 1 + 0.45 * e;
+            } else if (behavior === "stretch") {
+              if (L) L.rotation.z = 2.85 * e;
+              if (R) R.rotation.z = -2.85 * e;
+              head.rotation.x -= 0.14 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.7 * e;
+              mouth.scale.x = 1 + 0.2 * e;
+            } else if (behavior === "sleepy") {
+              head.rotation.x += (0.3 + Math.sin(elapsed * 2.4) * 0.06) * e;
+              head.rotation.z += 0.1 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.88 * e;
+              if (L) L.rotation.z = 0.1 * e;
+              if (R) R.rotation.z = -0.1 * e;
+              cheekMat.emissiveIntensity = 1.2 - 0.5 * e;
+            } else if (behavior === "nod") {
+              head.rotation.x += (Math.sin(bp * Math.PI * 4) * 0.5 + 0.5) * 0.17 * e;
+              if (L) { L.rotation.x = -0.45 * e; L.rotation.z = 0.35 * e; }
+              if (R) { R.rotation.x = -0.45 * e; R.rotation.z = -0.35 * e; }
+              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.25 * e;
+              mouth.scale.x = 1 + 0.25 * e;
+            }
+          }
         }
       }
 
@@ -886,13 +971,37 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
         codeLines.forEach((line, i) => {
           line.material.opacity = (0.45 + 0.35 * Math.max(0, Math.sin(elapsed * 3 + i * 1.3))) * hp;
         });
-      } else if (s === "listening") {
-        head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current);
-        head.rotation.z = Math.sin(elapsed * 2.2) * 0.035;
+      }
+      if (s === "listening") {
+        // Attentive: head tilted toward the speaker, hands clasped.
+        head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current) + 0.06;
+        head.rotation.z = 0.16 + Math.sin(elapsed * 2.2) * 0.03;
+        eyeL.scale.y = eyeR.scale.y = 1.2;
+        const ease = 1 - Math.exp(-dt * 8);
+        const clasp = (arm: any, side: number) => {
+          if (!arm) return;
+          arm.rotation.x += (-0.5 - arm.rotation.x) * ease;
+          arm.rotation.z += (-side * 0.38 - arm.rotation.z) * ease;
+        };
+        clasp(leftArmRef.current, -1);
+        clasp(rightArmRef.current, 1);
       } else if (s === "speaking") {
         const talk = 0.92 + (Math.sin(elapsed * 10) * 0.5 + 0.5) * 0.28;
         mouth.scale.y = talk;
+        mouth.scale.x = 1.15;
         core.scale.setScalar(1);
+        // Expressive hand gestures while talking.
+        const gesture = Math.sin(elapsed * 3.4);
+        const ease = 1 - Math.exp(-dt * 8);
+        const talkArm = (arm: any, elbow: any, side: number, phase: number) => {
+          if (!arm || !elbow) return;
+          arm.rotation.x += (-0.35 + phase * 0.16 - arm.rotation.x) * ease;
+          arm.rotation.z += (-side * (0.3 + Math.max(0, phase) * 0.25) - arm.rotation.z) * ease;
+          elbow.rotation.x += (-0.3 - Math.max(0, phase) * 0.3 - elbow.rotation.x) * ease;
+        };
+        talkArm(leftArmRef.current, leftElbowRef.current, -1, gesture);
+        talkArm(rightArmRef.current, rightElbowRef.current, 1, -gesture);
+        head.rotation.z = Math.sin(elapsed * 3.4) * 0.04;
       } else if (s !== "idle") {
         mouth.scale.y = 1;
         core.scale.setScalar(1);
@@ -958,6 +1067,7 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
       host.removeEventListener("a1:leave", onLeave);
       host.removeEventListener("a1:dragstart", onDragStart);
       host.removeEventListener("a1:dragend", onDragEnd);
+      host.removeEventListener("a1:poke", onPoke);
       window.removeEventListener("pointermove", onWindowPointerMove);
       renderer.dispose();
       scene.traverse((object: any) => {
