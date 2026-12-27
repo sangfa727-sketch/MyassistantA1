@@ -118,14 +118,9 @@ export async function deleteNoteForever(id: string): Promise<void> {
   if (!hasIdb()) {
     const data = readFallback(); data.notes = data.notes.filter((note) => note.id !== id); writeFallback(data); return;
   }
-  // Delete note and its attachments atomically in one transaction.
-  await tx("attachments", "readwrite", (store) => {
-    const indexRequest = store.index("noteId").getAllKeys(id);
-    indexRequest.onsuccess = () => {
-      for (const key of indexRequest.result) store.delete(key);
-    };
-    return indexRequest as IDBRequest<undefined>;
-  });
+  // Remove attachments first; retain the note if any attachment deletion fails.
+  const attachments = await loadAttachments(id);
+  for (const attachment of attachments) await deleteAttachment(attachment.id);
   await tx("notes", "readwrite", (store) => store.delete(id));
 }
 export async function loadCategories(): Promise<NoteCategory[]> {
