@@ -245,8 +245,9 @@ export default function NoteWorkspace({
         return next;
       });
       setSaveState("saved");
-    } catch {
+    } catch (error) {
       setSaveState("error");
+      setNotice(error instanceof Error ? `Note မသိမ်းနိုင်ပါ: ${error.message}` : "Note မသိမ်းနိုင်ပါ။ Browser storage ကို စစ်ဆေးပါ။");
     }
   }
 
@@ -301,8 +302,9 @@ export default function NoteWorkspace({
     setAiResult(null);
     try {
       setAttachments(await loadAttachments(note.id));
-    } catch {
+    } catch (error) {
       setAttachments([]);
+      setNotice(error instanceof Error ? `Attachments မဖတ်နိုင်ပါ: ${error.message}` : "Attachments မဖတ်နိုင်ပါ။");
     }
   }
 
@@ -888,7 +890,7 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
                     {view === "trash" ? (
                       <>
                         <button onClick={() => void patchNote(note, { trashedAt: null })}>Restore</button>
-                        <button className="danger" onClick={() => void askConfirm("ဒီ note ကို အပြီးဖျက်မလား? ပြန်ယူလို့မရပါ။").then((ok) => { if (ok) void deleteNoteForever(note.id).then(() => setNotes((cur) => cur.filter((n) => n.id !== note.id))); })}>Delete</button>
+                        <button className="danger" onClick={() => void askConfirm("ဒီ note ကို အပြီးဖျက်မလား? ပြန်ယူလို့မရပါ။").then(async (ok) => { if (!ok) return; try { await deleteNoteForever(note.id); setNotes((cur) => cur.filter((n) => n.id !== note.id)); } catch (error) { setNotice(error instanceof Error ? `Note အပြီးဖျက်မရပါ: ${error.message}` : "Note အပြီးဖျက်မရပါ။"); } })}>Delete</button>
                       </>
                     ) : (
                       <>
