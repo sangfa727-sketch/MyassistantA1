@@ -52,7 +52,7 @@ test("writes a versioned, allowlisted, bounded envelope", () => {
 test("bounds notes, names, language and control characters", () => {
   const result = normalizeA1Memory({
     userName: "x".repeat(81),
-    preferredLanguage: "en\\u0000US",
+    preferredLanguage: "en\u0000US",
     notes: Array.from({ length: 60 }, (_, index) => `note-${index}`)
   });
   assert.deepEqual(result.notes, Array.from({ length: 50 }, (_, index) => `note-${index}`));
@@ -65,5 +65,5 @@ test("clears preferences and summarizes only normalized values", () => {
   assert.equal(clearMemory(target), true);
   assert.deepEqual(loadMemory(target), {});
   assert.equal(memorySummary({ userName: "Sai", notes: ["ok"], hidden: "no" }),
-    "User name: Sai\\nUser notes: ok");
+    "User name: Sai\nUser notes: ok");
 });
