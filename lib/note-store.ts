@@ -192,6 +192,53 @@ export async function saveAttachment(attachment: NoteAttachment): Promise<void> 
   if (!hasIdb()) throw new Error("Attachments need IndexedDB, which this browser session does not provide.");
   await tx("attachments", "readwrite", (s) => s.put(attachment));
 }
+export async function importNoteBundle(notes: Note[], categories: NoteCategory[], attachments: NoteAttachment[]): Promise<void> {
+  if (!hasIdb()) {
+    if (attachments.length) throw new Error("ဒီ browser မှာ Attachment များကို Import မလုပ်နိုင်ပါ။ မည်သည့် Note/Category ကိုမျှ မပြောင်းထားပါ။");
+    const data = readFallback();
+    const nextNotes = [...data.notes];
+    const nextCategories = [...data.categories];
+    for (const note of notes) {
+      const index = nextNotes.findIndex((item) => item.id === note.id);
+      if (index >= 0) nextNotes[index] = note; else nextNotes.push(note);
+    }
+    for (const category of categories) {
+      const index = nextCategories.findIndex((item) => item.id === category.id);
+      if (index >= 0) nextCategories[index] = category; else nextCategories.push(category);
+    }
+    writeFallback({ notes: nextNotes, categories: nextCategories });
+    return;
+  }
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(error instanceof Error ? error : new Error("Note backup import transaction failed."));
+      };
+      let transaction: IDBTransaction;
+      try {
+        transaction = db.transaction(["notes", "categories", "attachments"], "readwrite");
+        const noteStore = transaction.objectStore("notes");
+        const categoryStore = transaction.objectStore("categories");
+        const attachmentStore = transaction.objectStore("attachments");
+        for (const note of notes) noteStore.put(note);
+        for (const category of categories) categoryStore.put(category);
+        for (const attachment of attachments) attachmentStore.put(attachment);
+      } catch (error) {
+        try { transaction?.abort(); } catch { /* transaction may not have started */ }
+        fail(error);
+        return;
+      }
+      transaction.oncomplete = () => { if (!settled) { settled = true; resolve(); } };
+      transaction.onabort = () => fail(transaction.error || new Error("Note backup import was rolled back."));
+      transaction.onerror = () => fail(transaction.error || new Error("Note backup import transaction failed."));
+    });
+  } finally { db.close(); }
+}
+
 export async function deleteAttachment(id: string): Promise<void> {
   if (!hasIdb()) return;
   await tx("attachments", "readwrite", (s) => s.delete(id));
