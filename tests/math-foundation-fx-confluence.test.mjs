@@ -56,3 +56,32 @@ test("rejects unexpected fields and invalid scoring/lookback options", () => {
   assert.throws(() => analyzeFxConfluence({ candles: bullish, sweepLookbackBars: 0 }), { code: "INVALID_FX_CONFLUENCE_LOOKBACK" });
   assert.throws(() => analyzeFxConfluence({ candles: bullish, tradePlan: { direction: "long", entryPrice: "12", stopLossPrice: "13", takeProfitPrice: "18" } }), { code: "INVALID_TRADE_LEVELS" });
 });
+
+
+test("FX confluence rejects hostile top-level and trade-plan getters without executing them", () => {
+  let topExecuted = false;
+  const top = { candles: bullish };
+  Object.defineProperty(top, "candles", { enumerable: true, get() { topExecuted = true; return bullish; } });
+  assert.throws(() => analyzeFxConfluence(top), { code: "INVALID_FX_CONFLUENCE_INPUT" });
+  assert.equal(topExecuted, false);
+
+  let planExecuted = false;
+  const tradePlan = { direction: "long", entryPrice: "12", stopLossPrice: "9", takeProfitPrice: "18" };
+  Object.defineProperty(tradePlan, "direction", { enumerable: true, get() { planExecuted = true; return "long"; } });
+  assert.throws(() => analyzeFxConfluence({ candles: bullish, tradePlan }), { code: "INVALID_FX_CONFLUENCE_TRADE_PLAN" });
+  assert.equal(planExecuted, false);
+});
+
+test("FX confluence rejects symbol and hidden properties on input and trade plan", () => {
+  const symbolInput = { candles: bullish };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => analyzeFxConfluence(symbolInput), { code: "INVALID_FX_CONFLUENCE_INPUT" });
+
+  const hiddenPlan = { direction: "long", entryPrice: "12", stopLossPrice: "9", takeProfitPrice: "18" };
+  Object.defineProperty(hiddenPlan, "hidden", { value: true });
+  assert.throws(() => analyzeFxConfluence({ candles: bullish, tradePlan: hiddenPlan }), { code: "INVALID_FX_CONFLUENCE_TRADE_PLAN" });
+
+  const symbolPlan = { direction: "long", entryPrice: "12", stopLossPrice: "9", takeProfitPrice: "18" };
+  Object.defineProperty(symbolPlan, Symbol("hidden"), { value: true });
+  assert.throws(() => analyzeFxConfluence({ candles: bullish, tradePlan: symbolPlan }), { code: "INVALID_FX_CONFLUENCE_TRADE_PLAN" });
+});
