@@ -20,7 +20,7 @@ function Form() {
   async function submit(e:React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
-      if(path==="sign-up") { const result=await authClient.signUp.email({name:name.trim(),email:email.trim(),password}); if(result.data?.user && !result.data.user.emailVerified) { setVerifyStep(true); setMessage("Email သို့ပို့ထားသော OTP ကုဒ်ကို ထည့်ပါ။"); } else { setMessage("အကောင့်ဖွင့်ပြီးပါပြီ။ အကောင့်ဝင်နိုင်ပါပြီ။"); } }
+      if(path==="sign-up" && !verifyStep) { const result=await authClient.signUp.email({name:name.trim(),email:email.trim(),password}); if(result.data?.user && !result.data.user.emailVerified) { setVerifyStep(true); setMessage("Email သို့ပို့ထားသော OTP ကုဒ်ကို ထည့်ပါ။"); } else { setMessage("အကောင့်ဖွင့်ပြီးပါပြီ။ အကောင့်ဝင်နိုင်ပါပြီ။"); } }
       else if(path==="sign-up" && verifyStep) { const result=await authClient.emailOtp.verifyEmail({email:email.trim(),otp}); if(result.error) throw result.error; setVerifyStep(false); setMessage("Email အတည်ပြုပြီးပါပြီ။ အကောင့်ဝင်နိုင်ပါပြီ။"); }
       else if(path==="sign-in") { await authClient.signIn.email({email:email.trim(),password}); router.replace("/account"); router.refresh(); }
       else if(path==="forgot-password") { await authClient.forgetPassword({email:email.trim(),redirectTo:window.location.origin+"/auth/reset-password"}); setMessage("Reset Email ပို့ပြီးပါပြီ။ Inbox နှင့် Spam ကိုစစ်ပါ။"); }
