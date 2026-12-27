@@ -578,18 +578,31 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
       setNotice(error instanceof Error ? `Backup မထုတ်နိုင်ပါ: Attachment များကို မဖတ်နိုင်ပါ။ ${error.message}` : "Backup မထုတ်နိုင်ပါ။");
       return;
     }
-    const encoded = await Promise.all(
-      allAttachments.map(
-        (a) =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve({ id: a.id, noteId: a.noteId, name: a.name, type: a.type, size: a.size, createdAt: a.createdAt, dataUrl: reader.result });
-            reader.onerror = () => resolve(null);
-            reader.readAsDataURL(a.blob);
-          })
-      )
-    );
-    const backup = { app: "MyAssistantA1", kind: "a1-note-backup", version: 1, exportedAt: new Date().toISOString(), notes, categories, attachments: encoded.filter(Boolean) };
+    let encoded: Array<{ id: string; noteId: string; name: string; type: string; size: number; createdAt: number; dataUrl: string }>;
+    try {
+      encoded = await Promise.all(
+        allAttachments.map(
+          (a) =>
+            new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                if (typeof reader.result !== "string") {
+                  reject(new Error(`Attachment "${a.name}" ကို Backup အတွက် ဖတ်မရပါ။`));
+                  return;
+                }
+                resolve({ id: a.id, noteId: a.noteId, name: a.name, type: a.type, size: a.size, createdAt: a.createdAt, dataUrl: reader.result });
+              };
+              reader.onerror = () => reject(reader.error || new Error(`Attachment "${a.name}" ကို ဖတ်မရပါ။`));
+              reader.onabort = () => reject(new Error(`Attachment "${a.name}" ဖတ်ခြင်း ရပ်တန့်သွားသည်။`));
+              reader.readAsDataURL(a.blob);
+            })
+        )
+      );
+    } catch (error) {
+      setNotice(error instanceof Error ? `Backup မပြည့်စုံနိုင်ပါ: ${error.message}` : "Backup မပြည့်စုံနိုင်ပါ။");
+      return;
+    }
+    const backup = { app: "MyAssistantA1", kind: "a1-note-backup", version: 1, exportedAt: new Date().toISOString(), notes, categories, attachments: encoded };
     download(`a1-notes-backup-${todayKey()}.json`, new Blob([JSON.stringify(backup)], { type: "application/json" }));
     setNotice("Backup file ထုတ်ပြီးပါပြီ။ ဒီ file ကို လုံခြုံတဲ့နေရာမှာ သိမ်းပါ။");
   }
