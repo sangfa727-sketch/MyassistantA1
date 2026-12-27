@@ -99,3 +99,14 @@ test("rejects symbol, non-enumerable and malformed permission arrays", () => {
     principal, target, membership: membership({ permissions: sparse }), action: "create"
   }), error => error.code === "INVALID_ACCOUNTING_AUTHORIZATION_INPUT");
 });
+
+test("rejects hostile authorization envelope accessors without executing them", () => {
+  let invoked = false;
+  const hostileRequest = { target, membership: membership(), action: "create" };
+  Object.defineProperty(hostileRequest, "principal", {
+    enumerable: true, get() { invoked = true; throw new Error("must not execute"); }
+  });
+  assert.throws(() => authorizeAccountingJournalAction(hostileRequest),
+    error => error.code === "INVALID_ACCOUNTING_AUTHORIZATION_INPUT");
+  assert.equal(invoked, false);
+});
