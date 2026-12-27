@@ -33,7 +33,8 @@ export default function A1RobotWidget({
   const [bodyPitch, setBodyPitch] = useState(0);
   const [headYaw, setHeadYaw] = useState(0);
   const [headPitch, setHeadPitch] = useState(0);
-  const [robotReaction, setRobotReaction] = useState<"" | "?" | "!">("");
+  const [robotReaction, setRobotReaction] = useState<"" | "?" | "!" | "💙">("");
+  const pokeTimerRef = useRef<number | null>(null);
   const gestureStart = useRef<{ x: number; y: number; bodyYaw: number; bodyPitch: number; headYaw: number; headPitch: number } | null>(null);
   const suppressClickRef = useRef(false);
   const settleFrameRef = useRef<number | null>(null);
@@ -89,9 +90,24 @@ export default function A1RobotWidget({
     event.currentTarget.querySelector(".a1-robot-3d-stage")?.dispatchEvent(new CustomEvent("a1:leave"));
   }
 
+  function clearPokeTimer() {
+    if (pokeTimerRef.current !== null) {
+      window.clearTimeout(pokeTimerRef.current);
+      pokeTimerRef.current = null;
+    }
+  }
+
   function handleRobotPointerDown(event: PointerEvent<HTMLButtonElement>) {
     stopSettleAnimation();
     setRobotReaction("?");
+    // Press-and-hold without dragging = a friendly poke: A1 reacts
+    // happily instead of only being a button.
+    clearPokeTimer();
+    const target = event.currentTarget;
+    pokeTimerRef.current = window.setTimeout(() => {
+      setRobotReaction("💙");
+      target.querySelector(".a1-robot-3d-stage")?.dispatchEvent(new CustomEvent("a1:poke"));
+    }, 380);
     gestureStart.current = {
       x: event.clientX,
       y: event.clientY,
@@ -114,6 +130,7 @@ export default function A1RobotWidget({
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     const moved = Math.hypot(dx, dy);
+    if (moved > 10) clearPokeTimer();
     if (moved > 72) setRobotReaction("!");
 
     // Horizontal drag = the character looks first; the body follows gently instead of feeling like a 3D model viewer.
@@ -130,6 +147,7 @@ export default function A1RobotWidget({
   }
 
   function finishRobotGesture(event: PointerEvent<HTMLButtonElement>, cancelled = false) {
+    clearPokeTimer();
     const start = gestureStart.current;
     if (!start) return;
 
@@ -180,7 +198,7 @@ export default function A1RobotWidget({
     settleBackToAutonomous();
   }
 
-  useEffect(() => () => stopSettleAnimation(), []);
+  useEffect(() => () => { stopSettleAnimation(); clearPokeTimer(); }, []);
 
   function choose(next: WidgetVariant) {
     onVariantChange(next);
