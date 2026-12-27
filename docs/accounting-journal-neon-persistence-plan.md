@@ -134,3 +134,48 @@ Do not start a provider-specific integration until these decisions are recorded:
 7. Runtime database role, RLS policy model, and safe transaction-local scope propagation.
 
 **Current decision:** provider, membership schema, and permission matrix remain unspecified. Therefore no authentication code, accounting API, Neon schema, RLS policy, or production data change is authorized by this plan.
+
+## 11. Identity provider evaluation (research snapshot: 2026-12-27)
+
+The repository currently has no confirmed identity provider integration. The following options were evaluated against A1's TypeScript/Next.js application, Neon Postgres ownership, multi-tenant accounting requirements, and future self-host portability:
+
+| Option | Strengths | Trade-offs for A1 |
+| --- | --- | --- |
+| **Better Auth** | Open-source TypeScript authentication library; runs inside the application; supports Postgres-backed users/sessions and an Organization plugin with configurable roles/permissions. | A1 owns deployment, schema migrations, email delivery, abuse controls, recovery/MFA configuration, and security maintenance. Organization roles do not replace A1's accounting-book-specific authorization. |
+| **Auth.js** | Framework-oriented, provider-flexible; supports JWT or database sessions and adapters including Postgres/Neon. | A1 must design and maintain organization/tenant membership, invitations, role/permission checks, account lifecycle, and most user-management workflows. |
+| **Clerk** | Managed authentication and prebuilt Next.js UI; Organizations, memberships, roles, and custom permissions; documented Neon integration. | Adds a hosted identity-service dependency and vendor-specific user/organization identifiers. A1 must still enforce book-level authorization in its own database and plan for provider outage, export, and migration. |
+
+### Provisional architecture recommendation (not a provider selection)
+
+For A1's stated portability and Neon-backed ownership goals, **Better Auth is the leading self-hosted candidate**, subject to a proof-of-concept and explicit product-owner approval. Keep the internal authorization model provider-neutral:
+
+- Map the external provider subject to an immutable internal users.id; do not use provider user IDs as accounting tenant/book keys.
+- Keep tenants, tenant_memberships, accounting_books, book_memberships, and command-level permissions under A1's own domain model.
+- Treat the identity provider's organization/role claims as identity or coarse-grained membership hints only. Resolve authoritative tenant/book membership and exact command permission from A1 server-side records for every protected request.
+- Use database-backed, revocable sessions for browser-based accounting operations unless a documented threat/performance review justifies another strategy. Keep cookies HttpOnly, Secure, SameSite, and add CSRF/origin validation for state-changing requests.
+- Do not let the auth library's schema migration run against Production. Generate and review additive SQL, test it on a disposable Neon branch, and preflight each Production migration separately.
+
+Clerk remains a valid alternative if managed authentication and prebuilt organization administration outweigh self-host portability. Auth.js remains valid if A1 prefers assembling and owning the entire identity lifecycle. No vendor or library has been selected or installed by this document.
+
+### Hosting prerequisite
+
+Authentication and protected Route Handlers require a trusted server runtime. GitHub Pages is static hosting and cannot execute Next.js server Route Handlers. Before implementing authentication, confirm the intended production server host/runtime and secret-management path; do not make a client-side-only login screen or expose Neon credentials to the browser as a substitute.
+
+### Primary documentation reviewed
+
+- Better Auth Organization plugin: https://www.better-auth.com/docs/plugins/organization
+- Auth.js adapters and session strategies: https://authjs.dev/reference/core/adapters and https://authjs.dev/concepts/session-strategies
+- Clerk Organizations and roles: https://clerk.com/docs/guides/organizations/overview and https://clerk.com/docs/guides/organizations/control-access/roles-and-permissions
+- Clerk + Neon integration: https://clerk.com/docs/guides/development/integrations/databases/neon
+- Neon comparison of Auth.js and Better Auth: https://neon.com/guides/nextauth-neon-auth-better-auth-postgres
+
+## 12. Outstanding product decisions
+
+The product owner must explicitly decide:
+
+1. Whether to adopt Better Auth (recommended candidate), Auth.js, or Clerk.
+2. Whether the production server runtime will be a portable Node.js host connected to Neon, rather than GitHub Pages alone.
+3. Which login methods are required initially (email/password, email verification, Google OAuth, passkeys, MFA), and the account recovery policy.
+4. Whether one user can belong to multiple tenants and multiple books, and whether a tenant can contain multiple accounting books.
+
+Until these decisions are approved, no provider-specific package, auth schema migration, API guard, Neon RLS policy, or Production data change is authorized.
