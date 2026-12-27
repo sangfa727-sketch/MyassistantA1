@@ -1,6 +1,7 @@
 // Offline-first local store for A1 Notes.
 // Notes stay on this device. This module never sends note data to a server.
 import { DEFAULT_CATEGORIES } from "./note-core.mjs";
+import { readNoteFallback, writeNoteFallback } from "./note-fallback.mjs";
 
 export type NoteVersion = { at: number; title: string; content: string };
 export type Note = {
@@ -94,23 +95,10 @@ const hasIdb = () => typeof indexedDB !== "undefined";
 type FallbackData = { notes: Note[]; categories: NoteCategory[] };
 
 function readFallback(): FallbackData {
-  let raw: string | null;
-  try { raw = localStorage.getItem(FALLBACK_KEY); }
-  catch (error) { throw new Error("Browser storage cannot be read. Existing notes were left untouched.", { cause: error }); }
-  if (raw === null) return { notes: [], categories: [] };
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); }
-  catch (error) { throw new Error("Note fallback data is corrupted. It was preserved; no overwrite was attempted.", { cause: error }); }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Note fallback data has an invalid structure and was preserved.");
-  const value = parsed as { notes?: unknown; categories?: unknown };
-  if (!Array.isArray(value.notes) || !Array.isArray(value.categories)) {
-    throw new Error("Note fallback data is incomplete and was preserved; no overwrite was attempted.");
-  }
-  return { notes: value.notes as Note[], categories: value.categories as NoteCategory[] };
+  return readNoteFallback(localStorage, FALLBACK_KEY) as FallbackData;
 }
 function writeFallback(data: FallbackData): void {
-  try { localStorage.setItem(FALLBACK_KEY, JSON.stringify(data)); }
-  catch (error) { throw new Error("Browser storage could not save the note. Check storage permission and free space.", { cause: error }); }
+  writeNoteFallback(localStorage, FALLBACK_KEY, data);
 }
 
 export async function loadNotes(): Promise<Note[]> {
