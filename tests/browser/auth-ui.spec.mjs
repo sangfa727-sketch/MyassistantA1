@@ -35,7 +35,7 @@ test("token reset screen uses token URL and password confirmation, not an OTP fi
   await newPassword.fill("password-123");
   await page.getByLabel("စကားဝှက်အသစ် ထပ်ထည့်ပါ").fill("different-123");
   await page.getByRole("button", { name: "စကားဝှက်အသစ်သိမ်းမည်" }).click();
-  await expect(page.getByRole("alert")).toHaveText("စကားဝှက်နှစ်ခု မတူညီပါ။");
+  await expect(page.locator('p[role="alert"]')).toHaveText("စကားဝှက်နှစ်ခု မတူညီပါ။");
 });
 
 test("legacy root reset token links redirect to the working auth reset form", async ({ page }) => {
