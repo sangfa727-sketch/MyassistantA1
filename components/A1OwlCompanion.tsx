@@ -7,12 +7,15 @@
 // writing while thinking, celebrate when the answer arrives, dozing
 // off when idle, and a hands-behind-back stroll.
 import { useEffect, useRef, useState } from "react";
-import { OWL_BLINK, OWL_CELEBRATE, OWL_DOZE, OWL_IDLE, OWL_WAVE, OWL_WAVE2, OWL_WAVE3, OWL_WALKRIGHT, OWL_WALKLEFT, OWL_WRITING } from "./owl-poses";
+import { OWL_BLINK, OWL_BLINKHALF, OWL_CELEBRATE, OWL_DOZE, OWL_IDLE, OWL_WAVE, OWL_WAVE2, OWL_WAVE3, OWL_WALKRIGHT, OWL_WALKLEFT, OWL_WRITING,
+  OWL_WAVEF1, OWL_WAVEF2, OWL_WAVEF3, OWL_WAVEF4, OWL_WAVEF5, OWL_WAVEF6,
+  OWL_WALKR1, OWL_WALKR2, OWL_WALKR3, OWL_WALKR4, OWL_WALKR5, OWL_WALKR6,
+  OWL_WALKL1, OWL_WALKL2, OWL_WALKL3, OWL_WALKL4, OWL_WALKL5, OWL_WALKL6 } from "./owl-poses";
 
 export type OwlState = "idle" | "listening" | "thinking" | "speaking";
 type Pose = "idle" | "wave" | "writing" | "celebrate" | "doze" | "stroll";
 
-const POSE_SRC: Record<Exclude<Pose, "stroll"> | "blink" | "wave2" | "wave3" | "walkright" | "walkleft", string> = {
+const POSE_SRC: Record<Exclude<Pose, "stroll"> | "blink" | "wave2" | "wave3" | "walkright" | "walkleft" | "blinkhalf" | `wavef${1|2|3|4|5|6}` | `walkr${1|2|3|4|5|6}` | `walkl${1|2|3|4|5|6}`, string> = {
   idle: OWL_IDLE,
   blink: OWL_BLINK,
   wave: OWL_WAVE,
@@ -23,6 +26,13 @@ const POSE_SRC: Record<Exclude<Pose, "stroll"> | "blink" | "wave2" | "wave3" | "
   doze: OWL_DOZE,
   walkright: OWL_WALKRIGHT,
   walkleft: OWL_WALKLEFT,
+  blinkhalf: OWL_BLINKHALF,
+  wavef1: OWL_WAVEF1, wavef2: OWL_WAVEF2, wavef3: OWL_WAVEF3,
+  wavef4: OWL_WAVEF4, wavef5: OWL_WAVEF5, wavef6: OWL_WAVEF6,
+  walkr1: OWL_WALKR1, walkr2: OWL_WALKR2, walkr3: OWL_WALKR3,
+  walkr4: OWL_WALKR4, walkr5: OWL_WALKR5, walkr6: OWL_WALKR6,
+  walkl1: OWL_WALKL1, walkl2: OWL_WALKL2, walkl3: OWL_WALKL3,
+  walkl4: OWL_WALKL4, walkl5: OWL_WALKL5, walkl6: OWL_WALKL6,
 };
 
 export default function A1OwlCompanion({ state }: { state: OwlState }) {
@@ -99,14 +109,16 @@ export default function A1OwlCompanion({ state }: { state: OwlState }) {
   }, []);
 
   // Blinking + wing-only waving: swap frames, body stays still.
-  const [blinking, setBlinking] = useState(false);
+  const [blinkStep, setBlinkStep] = useState(0); // 0 open, 1 half, 2 closed
   const [waveFrame, setWaveFrame] = useState(0);
   useEffect(() => {
     let t: number;
     const loop = () => {
       t = window.setTimeout(() => {
-        setBlinking(true);
-        window.setTimeout(() => setBlinking(false), 150);
+        setBlinkStep(1);
+        window.setTimeout(() => setBlinkStep(2), 75);
+        window.setTimeout(() => setBlinkStep(1), 185);
+        window.setTimeout(() => setBlinkStep(0), 260);
         loop();
       }, 2400 + Math.random() * 2800);
     };
@@ -115,14 +127,24 @@ export default function A1OwlCompanion({ state }: { state: OwlState }) {
   }, []);
   useEffect(() => {
     if (pose !== "wave") return;
-    const id = window.setInterval(() => setWaveFrame((f) => (f + 1) % 4), 300);
+    const id = window.setInterval(() => setWaveFrame((f) => (f + 1) % 10), 135);
     return () => window.clearInterval(id);
   }, [pose]);
-  const waveFrames = ["wave", "wave2", "wave", "wave3"] as const;
+  const waveFrames = ["wavef1","wavef2","wavef3","wavef4","wavef5","wavef6","wavef5","wavef4","wavef3","wavef2"] as const;
+  const [walkFrame, setWalkFrame] = useState(0);
+  useEffect(() => {
+    if (pose !== "stroll") return;
+    const id = window.setInterval(() => setWalkFrame((f) => (f + 1) % 6), 150);
+    return () => window.clearInterval(id);
+  }, [pose]);
+  const walkFrames = facing === 1
+    ? (["walkr1","walkr2","walkr3","walkr4","walkr5","walkr6"] as const)
+    : (["walkl1","walkl2","walkl3","walkl4","walkl5","walkl6"] as const);
   const active =
     pose === "wave" ? waveFrames[waveFrame]
-    : pose === "stroll" ? (facing === 1 ? "walkright" : "walkleft")
-    : pose === "idle" && blinking ? "blink"
+    : pose === "stroll" ? walkFrames[walkFrame]
+    : pose === "idle" && blinkStep === 2 ? "blink"
+    : pose === "idle" && blinkStep === 1 ? "blinkhalf"
     : pose;
   return (
     <span ref={stageRef} className="a1-owl-stage" aria-hidden="true">
