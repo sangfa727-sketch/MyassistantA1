@@ -1,5 +1,5 @@
 const BASE_PATH = "/MyassistantA1";
-const CACHE_NAME = "a1-shell-v14";
+const CACHE_NAME = "a1-shell-v15";
 const APP_SHELL = [`${BASE_PATH}/`, `${BASE_PATH}/manifest.webmanifest`, `${BASE_PATH}/icon.svg`];
 
 self.addEventListener("install", (event) => {
@@ -40,15 +40,38 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Hashed build assets are immutable: cache-first so repeat opens are
+  // instant instead of re-downloading every chunk on a slow network
+  // (that left buttons dead until hydration finished).
+  if (url.pathname.startsWith(`${BASE_PATH}/_next/static/`)) {
+    event.respondWith(
+      caches.match(request).then((cached) =>
+        cached ||
+        fetch(request).then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+      )
+    );
+    return;
+  }
+
+  // Everything else: stale-while-revalidate.
   event.respondWith(
-    fetch(request, { cache: "no-store" })
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request))
+    caches.match(request).then((cached) => {
+      const network = fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || network;
+    })
   );
 });
