@@ -18,7 +18,8 @@ test("evaluation suite validates stable identifiers and unique cases", () => {
 });
 
 test("evaluation runner produces deterministic pass/fail counts", () => {
-  const report = runEvaluationSuite(suite, input => String(Number(input.a) + Number(input.b)));
+  // Fixed fixture outputs test the runner contract without using floating-point math as an oracle.
+  const report = runEvaluationSuite(suite, input => input.a === "1.20" ? "3.50" : "0.01");
   assert.deepEqual(report.summary, { total: 2, passed: 1, failed: 1, errors: 0, passRate: 0.5 });
   assert.equal(report.results[0].status, "passed");
   assert.equal(report.results[1].status, "failed");
