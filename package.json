@@ -13,7 +13,8 @@
     "next": "16.4.6",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "@neon/auth": "^0.10.0"
   },
   "devDependencies": {
     "@types/node": "^20.17.6",
