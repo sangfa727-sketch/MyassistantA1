@@ -233,7 +233,7 @@ export default function NoteWorkspace({
     [activeNotes]
   );
 
-  async function persist(note: Note) {
+  async function persist(note: Note): Promise<boolean> {
     setSaveState("saving");
     try {
       await saveNote(note);
@@ -245,9 +245,11 @@ export default function NoteWorkspace({
         return next;
       });
       setSaveState("saved");
+      return true;
     } catch (error) {
       setSaveState("error");
       setNotice(error instanceof Error ? `Note မသိမ်းနိုင်ပါ: ${error.message}` : "Note မသိမ်းနိုင်ပါ။ Browser storage ကို စစ်ဆေးပါ။");
+      return false;
     }
   }
 
@@ -313,10 +315,15 @@ export default function NoteWorkspace({
     const current = draftRef.current;
     if (current) {
       if (!current.title.trim() && !current.content.trim() && attachments.length === 0) {
-        await deleteNoteForever(current.id).catch(() => {});
-        setNotes((cur) => cur.filter((n) => n.id !== current.id));
-      } else {
-        await persist(current);
+        try {
+          await deleteNoteForever(current.id);
+          setNotes((cur) => cur.filter((n) => n.id !== current.id));
+        } catch (error) {
+          setNotice(error instanceof Error ? `အလွတ် Note ကို ဖျက်မရပါ: ${error.message}` : "အလွတ် Note ကို ဖျက်မရပါ။");
+          return;
+        }
+      } else if (!(await persist(current))) {
+        return;
       }
     }
     setDraft(null);
@@ -366,8 +373,8 @@ export default function NoteWorkspace({
       try {
         await saveAttachment(attachment);
         setAttachments((cur) => [...cur, attachment]);
-      } catch {
-        setNotice("Attachment သိမ်းလို့မရပါ။ ဒီ browser မှာ IndexedDB မရနိုင်ပါ။");
+      } catch (error) {
+        setNotice(error instanceof Error ? `Attachment သိမ်းမရပါ: ${error.message}` : "Attachment သိမ်းမရပါ။ Browser storage ကို စစ်ပါ။");
       }
     }
   }
@@ -513,29 +520,41 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
       color: NOTE_COLORS[categories.length % NOTE_COLORS.length],
       parentId,
     };
-    await saveCategory(category);
-    setCategories((cur) => [...cur, category]);
+    try {
+      await saveCategory(category);
+      setCategories((cur) => [...cur, category]);
+    } catch (error) {
+      setNotice(error instanceof Error ? `Category ထည့်မရပါ: ${error.message}` : "Category ထည့်မရပါ။");
+    }
   }
   async function renameCategory(category: NoteCategory) {
     const name = await askPrompt("Category အမည်အသစ်", category.name);
     if (!name?.trim()) return;
     const next = { ...category, name: name.trim().slice(0, 60), nameMy: undefined };
-    await saveCategory(next);
-    setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
+    try {
+      await saveCategory(next);
+      setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
+    } catch (error) {
+      setNotice(error instanceof Error ? `Category အမည်ပြောင်းမရပါ: ${error.message}` : "Category အမည်ပြောင်းမရပါ။");
+    }
   }
   async function removeCategory(category: NoteCategory) {
     if (!(await askConfirm(`"${category.name}" category ကို ဖျက်မလား? Note တွေက Quick Notes ထဲ ရွှေ့သွားပါမယ်။`))) return;
-    for (const note of notes.filter((n) => n.categoryId === category.id)) {
-      await persist({ ...note, categoryId: "cat-quick", updatedAt: Date.now() });
+    try {
+      for (const note of notes.filter((n) => n.categoryId === category.id)) {
+        if (!(await persist({ ...note, categoryId: "cat-quick", updatedAt: Date.now() }))) return;
+      }
+      for (const child of categories.filter((c) => c.parentId === category.id)) {
+        const next = { ...child, parentId: null };
+        await saveCategory(next);
+        setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
+      }
+      await deleteCategory(category.id);
+      setCategories((cur) => cur.filter((c) => c.id !== category.id));
+      if (categoryFilter === category.id) setCategoryFilter(null);
+    } catch (error) {
+      setNotice(error instanceof Error ? `Category ဖျက်ရာတွင် မအောင်မြင်ပါ: ${error.message}။ ပြောင်းလဲပြီးသား Note/Category များကို ပြန်စစ်ပါ။` : "Category ဖျက်ရာတွင် မအောင်မြင်ပါ။ ပြောင်းလဲပြီးသား မှတ်တမ်းများကို ပြန်စစ်ပါ။");
     }
-    for (const child of categories.filter((c) => c.parentId === category.id)) {
-      const next = { ...child, parentId: null };
-      await saveCategory(next);
-      setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
-    }
-    await deleteCategory(category.id);
-    setCategories((cur) => cur.filter((c) => c.id !== category.id));
-    if (categoryFilter === category.id) setCategoryFilter(null);
   }
 
   // ---- Export / import ----
