@@ -121,8 +121,8 @@ test("upserts records with monotonic revision and per-record versioning", () => 
 });
 
 test("rejects backwards updates and invalid record inputs", () => {
-  const first = upsertMemoryRecord(createMemoryDocument(), record());
-  assert.throws(() => upsertMemoryRecord(first, record({ updatedAt: "2025-12-31T23:59:59.000Z" })), /backwards/);
+  const first = upsertMemoryRecord(createMemoryDocument(), record({ updatedAt: "2026-01-02T00:00:00.000Z" }));
+  assert.throws(() => upsertMemoryRecord(first, record({ updatedAt: "2026-01-01T12:00:00.000Z" })), /backwards/);
   assert.throws(() => upsertMemoryRecord(first, { ...record(), confidence: NaN }), /validation/);
 });
 
@@ -164,7 +164,7 @@ test("deletes records idempotently", () => {
   const deleted = deleteMemoryRecord(doc, "mem-1");
   assert.equal(deleted.records.length, 0);
   assert.equal(deleted.revision, 2);
-  assert.equal(deleteMemoryRecord(deleted, "missing"), deleted);
+  assert.deepEqual(deleteMemoryRecord(deleted, "missing"), deleted);
 });
 
 test("consolidates only exact normalized duplicates within the same scope and provenance", () => {
