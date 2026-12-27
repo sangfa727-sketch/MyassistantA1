@@ -93,17 +93,30 @@ export default function A1OwlCompanion({ state }: { state: OwlState }) {
     return () => el.removeEventListener("a1:poke", onPoke);
   }, []);
 
-  const src = pose === "stroll" ? POSE_SRC.idle : POSE_SRC[pose];
+  const active = pose === "stroll" ? "idle" : pose;
   return (
     <span ref={stageRef} className="a1-owl-stage" aria-hidden="true">
+      <span className="a1-owl-sparkles" aria-hidden="true">
+        <i className="sp1">✦</i><i className="sp2">✦</i><i className="sp3">💙</i><i className="sp4">✦</i>
+      </span>
       <span
         className={`a1-owl-motion owl-${pose} owl-state-${state}`}
         style={{ transform: `translateX(${pose === "stroll" ? strollX : 0}px) scaleX(${pose === "stroll" ? facing : 1})` }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="a1-owl-img" src={src} alt="" draggable={false} />
+        <span className="a1-owl-body">
+          {(Object.keys(POSE_SRC) as (keyof typeof POSE_SRC)[]).map((key) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={key}
+              className={`a1-owl-img${key === active ? " active" : ""}`}
+              src={POSE_SRC[key]}
+              alt=""
+              draggable={false}
+            />
+          ))}
+        </span>
       </span>
-      <span className="a1-owl-shadow" />
+      <span className={`a1-owl-shadow shadow-${pose}`} />
     </span>
   );
 }
