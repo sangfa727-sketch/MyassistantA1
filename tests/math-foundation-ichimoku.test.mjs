@@ -85,3 +85,46 @@ test("Ichimoku validates OHLC, positive prices, scale, timestamps and sparse arr
   assert.throws(() => calculateIchimoku({ candles: make({ high: "5", low: "1", close: "2", timestamp: -1 }), conversionPeriod: 1, basePeriod: 2, spanBPeriod: 3 }), e => e.code === "INVALID_ICHIMOKU_TIMESTAMP");
   assert.throws(() => calculateIchimoku({ candles: new Array(52) }), e => e.code === "INVALID_ICHIMOKU_SERIES");
 });
+
+
+test("Ichimoku rejects hostile top-level getters without executing them", () => {
+  let executed = false;
+  const input = { candles, conversionPeriod: 3, basePeriod: 5, spanBPeriod: 7 };
+  Object.defineProperty(input, "candles", { enumerable: true, get() { executed = true; return candles; } });
+  assert.throws(() => calculateIchimoku(input), { code: "INVALID_ICHIMOKU_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("Ichimoku rejects symbol and hidden properties on input and candle records", () => {
+  const symbolInput = { candles };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateIchimoku(symbolInput), { code: "INVALID_ICHIMOKU_INPUT" });
+
+  const hiddenInput = { candles };
+  Object.defineProperty(hiddenInput, "hidden", { value: true });
+  assert.throws(() => calculateIchimoku(hiddenInput), { code: "INVALID_ICHIMOKU_INPUT" });
+
+  let executed = false;
+  const hostileCandle = { high: "5", low: "1", close: "3" };
+  Object.defineProperty(hostileCandle, "high", { enumerable: true, get() { executed = true; return "5"; } });
+  assert.throws(() => calculateIchimoku({ candles: Array.from({ length: 52 }, () => hostileCandle) }), { code: "INVALID_ICHIMOKU_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("Ichimoku rejects candle array accessors without executing them", () => {
+  let executed = false;
+  const hostile = candles.slice();
+  Object.defineProperty(hostile, "0", { enumerable: true, get() { executed = true; return candles[0]; } });
+  assert.throws(() => calculateIchimoku({ candles: hostile }), { code: "INVALID_ICHIMOKU_SERIES" });
+  assert.equal(executed, false);
+});
+
+test("Ichimoku rejects custom and symbol properties on candle arrays", () => {
+  const custom = candles.slice();
+  custom.extra = true;
+  assert.throws(() => calculateIchimoku({ candles: custom }), { code: "INVALID_ICHIMOKU_SERIES" });
+
+  const symbol = candles.slice();
+  Object.defineProperty(symbol, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateIchimoku({ candles: symbol }), { code: "INVALID_ICHIMOKU_SERIES" });
+});
