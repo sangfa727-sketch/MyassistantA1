@@ -27,4 +27,7 @@ test("chat route does not read, inject, or persist client or legacy session memo
   const source = readFileSync(new URL("../app/api/chat/route.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /body\.memory|activeSession\.memory|updateSessionMemory|storedMemory|clientMemory|memorySummary/);
   assert.match(source, /\{ role: "system", content: SYSTEM_PROMPT \}/);
+  const dbSource = readFileSync(new URL("../lib/db.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(dbSource, /updateSessionMemory|SELECT id, memory|RETURNING id, memory/);
+  assert.doesNotMatch(dbSource, /memory: row\.memory/);
 });

@@ -13,7 +13,6 @@ function getSql() {
 
 export type StoredSession = {
   id: string;
-  memory: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 };
@@ -30,15 +29,12 @@ export async function createSession(): Promise<StoredSession | null> {
   const rows = (await sql`
     INSERT INTO a1_sessions (memory)
     VALUES ('{}'::jsonb)
-    RETURNING id, memory, created_at, updated_at
+    RETURNING id, created_at, updated_at
   `) as unknown as Array<Record<string, unknown>>;
   const row = rows[0];
   if (!row || typeof row.id !== "string") return null;
   return {
     id: row.id,
-    memory: row.memory && typeof row.memory === "object" && !Array.isArray(row.memory)
-      ? row.memory as Record<string, unknown>
-      : null,
     created_at: String(row.created_at ?? ""),
     updated_at: String(row.updated_at ?? "")
   };
@@ -47,7 +43,7 @@ export async function createSession(): Promise<StoredSession | null> {
 export async function getSession(sessionId: string): Promise<StoredSession | null> {
   const sql = getSql();
   const rows = (await sql`
-    SELECT id, memory, created_at, updated_at
+    SELECT id, created_at, updated_at
     FROM a1_sessions
     WHERE id = ${sessionId}::uuid
     LIMIT 1
@@ -62,17 +58,6 @@ export async function getSession(sessionId: string): Promise<StoredSession | nul
     created_at: String(row.created_at ?? ""),
     updated_at: String(row.updated_at ?? "")
   };
-}
-
-export async function updateSessionMemory(sessionId: string, memory: Record<string, unknown>) {
-  const sql = getSql();
-  const rows = (await sql`
-    UPDATE a1_sessions
-    SET memory = ${JSON.stringify(memory)}::jsonb, updated_at = now()
-    WHERE id = ${sessionId}::uuid
-    RETURNING id, memory, updated_at
-  `) as unknown as Array<Record<string, unknown>>;
-  return rows[0] ?? null;
 }
 
 export async function getRecentMessages(sessionId: string, limit = 20): Promise<StoredMessage[]> {
