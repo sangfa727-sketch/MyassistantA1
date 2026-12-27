@@ -625,7 +625,14 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
             seenCategoryIds.add(raw.id);
             const id = categories.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
             categoryIdMap.set(raw.id, id);
-            importedCategories.push({ ...raw, id });
+            importedCategories.push({
+              id,
+              name: raw.name,
+              nameMy: typeof raw.nameMy === "string" ? raw.nameMy : undefined,
+              icon: typeof raw.icon === "string" ? raw.icon : "📁",
+              color: typeof raw.color === "string" ? raw.color : "#6575f5",
+              parentId: typeof raw.parentId === "string" ? raw.parentId : null,
+            });
           }
           // Preserve category hierarchy when imported IDs are remapped.
           const existingCategoryIds = new Set(categories.map((item) => item.id));
