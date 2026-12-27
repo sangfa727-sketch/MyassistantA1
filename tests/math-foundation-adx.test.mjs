@@ -79,3 +79,48 @@ test("ADX rejects non-plain candle objects and unexpected candle fields", () => 
   assert.throws(() => calculateADX({ candles: [custom, ...risingCandles.slice(1)], period: 2 }), MathFoundationError);
   assert.throws(() => calculateADX({ candles: [{ ...risingCandles[0], volume: "1" }, ...risingCandles.slice(1)], period: 2 }), (error) => error.code === "UNEXPECTED_ADX_FIELD");
 });
+
+
+test("ADX rejects hostile top-level and candle getters without executing them", () => {
+  let topExecuted = false;
+  const input = { candles: risingCandles, period: 2 };
+  Object.defineProperty(input, "candles", { enumerable: true, get() { topExecuted = true; return risingCandles; } });
+  assert.throws(() => calculateADX(input), (error) => error.code === "INVALID_ADX_INPUT");
+  assert.equal(topExecuted, false);
+
+  let candleExecuted = false;
+  const candle = { high: "11", low: "9", close: "10" };
+  Object.defineProperty(candle, "high", { enumerable: true, get() { candleExecuted = true; return "11"; } });
+  assert.throws(() => calculateADX({ candles: [candle, ...risingCandles.slice(1)], period: 2 }), (error) => error.code === "INVALID_ADX_INPUT");
+  assert.equal(candleExecuted, false);
+});
+
+test("ADX rejects symbol and hidden properties on input and candle records", () => {
+  const symbolInput = { candles: risingCandles, period: 2 };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateADX(symbolInput), (error) => error.code === "INVALID_ADX_INPUT");
+
+  const hiddenCandle = { high: "11", low: "9", close: "10" };
+  Object.defineProperty(hiddenCandle, "hidden", { value: true });
+  assert.throws(() => calculateADX({ candles: [hiddenCandle, ...risingCandles.slice(1)], period: 2 }), (error) => error.code === "INVALID_ADX_INPUT");
+
+  const symbolCandle = { high: "11", low: "9", close: "10" };
+  Object.defineProperty(symbolCandle, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateADX({ candles: [symbolCandle, ...risingCandles.slice(1)], period: 2 }), (error) => error.code === "INVALID_ADX_INPUT");
+});
+
+test("ADX rejects candle array accessors and custom properties before execution", () => {
+  let executed = false;
+  const candles = [...risingCandles];
+  Object.defineProperty(candles, "0", { enumerable: true, get() { executed = true; return risingCandles[0]; } });
+  assert.throws(() => calculateADX({ candles, period: 2 }), (error) => error.code === "INVALID_ADX_CANDLES");
+  assert.equal(executed, false);
+
+  const custom = [...risingCandles];
+  custom.extra = true;
+  assert.throws(() => calculateADX({ candles: custom, period: 2 }), (error) => error.code === "INVALID_ADX_CANDLES");
+
+  const symbol = [...risingCandles];
+  Object.defineProperty(symbol, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateADX({ candles: symbol, period: 2 }), (error) => error.code === "INVALID_ADX_CANDLES");
+});
