@@ -96,3 +96,48 @@ test("ATR regime threshold comparison does not use a rounded display ratio", () 
   assert.equal(result.expansionRatio, "1");
   assert.equal(result.volatilityRegime, "stable");
 });
+
+
+test("ATR rejects hostile top-level and candle getters without executing them", () => {
+  let topExecuted = false;
+  const input = { candles, period: 2 };
+  Object.defineProperty(input, "candles", { enumerable: true, get() { topExecuted = true; return candles; } });
+  assert.throws(() => calculateATR(input), { code: "INVALID_ATR_INPUT" });
+  assert.equal(topExecuted, false);
+
+  let candleExecuted = false;
+  const candle = { high: "10", low: "8", close: "9" };
+  Object.defineProperty(candle, "high", { enumerable: true, get() { candleExecuted = true; return "10"; } });
+  assert.throws(() => calculateATR({ candles: [candle], period: 1 }), { code: "INVALID_ATR_INPUT" });
+  assert.equal(candleExecuted, false);
+});
+
+test("ATR rejects symbol and hidden properties on input and candle records", () => {
+  const symbolInput = { candles, period: 2 };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateATR(symbolInput), { code: "INVALID_ATR_INPUT" });
+
+  const hiddenCandle = { high: "10", low: "8", close: "9" };
+  Object.defineProperty(hiddenCandle, "hidden", { value: true });
+  assert.throws(() => calculateATR({ candles: [hiddenCandle], period: 1 }), { code: "INVALID_ATR_INPUT" });
+
+  const symbolCandle = { high: "10", low: "8", close: "9" };
+  Object.defineProperty(symbolCandle, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateATR({ candles: [symbolCandle], period: 1 }), { code: "INVALID_ATR_INPUT" });
+});
+
+test("ATR rejects candle array accessors and custom properties before execution", () => {
+  let executed = false;
+  const accessor = [...candles];
+  Object.defineProperty(accessor, "0", { enumerable: true, get() { executed = true; return candles[0]; } });
+  assert.throws(() => calculateATR({ candles: accessor, period: 2 }), { code: "INVALID_ATR_CANDLE_SERIES" });
+  assert.equal(executed, false);
+
+  const custom = [...candles];
+  custom.extra = true;
+  assert.throws(() => calculateATR({ candles: custom, period: 2 }), { code: "INVALID_ATR_CANDLE_SERIES" });
+
+  const symbol = [...candles];
+  Object.defineProperty(symbol, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateATR({ candles: symbol, period: 2 }), { code: "INVALID_ATR_CANDLE_SERIES" });
+});
