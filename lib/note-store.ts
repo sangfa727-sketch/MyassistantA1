@@ -232,10 +232,11 @@ export async function importNoteBundle(notes: Note[], categories: NoteCategory[]
         fail(error);
         return;
       }
-      if (!transaction) return;
-      transaction.oncomplete = () => { if (!settled) { settled = true; resolve(); } };
-      transaction.onabort = () => fail(transaction.error || new Error("Note backup import was rolled back."));
-      transaction.onerror = () => fail(transaction.error || new Error("Note backup import transaction failed."));
+      const activeTransaction = transaction;
+      if (!activeTransaction) return;
+      activeTransaction.oncomplete = () => { if (!settled) { settled = true; resolve(); } };
+      activeTransaction.onabort = () => fail(activeTransaction.error || new Error("Note backup import was rolled back."));
+      activeTransaction.onerror = () => fail(activeTransaction.error || new Error("Note backup import transaction failed."));
     });
   } finally { db.close(); }
 }
