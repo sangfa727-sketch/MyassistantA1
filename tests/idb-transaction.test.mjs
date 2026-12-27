@@ -23,7 +23,8 @@ function fakeRequest(result) {
 }
 
 test("resolves only after request success and transaction commit", async () => {
-  const { db, transaction } = fakeDb();
+  const fake = fakeDb();
+  const { db } = fake;
   const request = fakeRequest([{ id: "n1" }]);
   const pending = runIdbTransaction(db, "notes", "readonly", () => request);
   let settled = false;
@@ -31,7 +32,7 @@ test("resolves only after request success and transaction commit", async () => {
   request.succeed();
   await Promise.resolve();
   assert.equal(settled, false, "request success must not be reported as commit");
-  transaction.oncomplete?.();
+  fake.transaction.oncomplete?.();
   assert.deepEqual(await pending, [{ id: "n1" }]);
 });
 
@@ -44,26 +45,29 @@ test("rejects request errors even before transaction abort", async () => {
 });
 
 test("rejects transaction abort after request success", async () => {
-  const { db, transaction } = fakeDb();
+  const fake = fakeDb();
+  const { db } = fake;
   const request = fakeRequest("value");
   const pending = runIdbTransaction(db, "notes", "readwrite", () => request);
   request.succeed();
-  transaction.error = new Error("quota abort");
-  transaction.onabort?.();
+  fake.transaction.error = new Error("quota abort");
+  fake.transaction.onabort?.();
   await assert.rejects(pending, /quota abort/);
 });
 
 test("rejects scheduling failures and attempts to abort", async () => {
-  const { db, transaction } = fakeDb();
+  const fake = fakeDb();
+  const { db } = fake;
   const pending = runIdbTransaction(db, ["notes", "attachments"], "readwrite", () => {
     throw new Error("put failed");
   });
   await assert.rejects(pending, /put failed/);
-  assert.equal(transaction.aborted, true);
+  assert.equal(fake.transaction.aborted, true);
 });
 
 test("executes multi-store request success work before commit", async () => {
-  const { db, transaction } = fakeDb();
+  const fake = fakeDb();
+  const { db } = fake;
   const request = fakeRequest([{ id: "a1" }]);
   const queued = [];
   const pending = runIdbTransaction(
@@ -75,6 +79,6 @@ test("executes multi-store request success work before commit", async () => {
   );
   request.succeed();
   assert.deepEqual(queued, ["a1"]);
-  transaction.oncomplete?.();
+  fake.transaction.oncomplete?.();
   assert.equal(await pending, request.result);
 });
