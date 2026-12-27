@@ -830,6 +830,7 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
 
         // Head stays at a fixed height; only tiny natural turns/tilts remain.
         head.position.y = 1.3;
+        head.position.z = 0.03;
         head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current) + pointerLookPitch;
         head.rotation.z = lookTilt;
         head.rotation.y = THREE.MathUtils.degToRad(headYawRef.current) + look;
@@ -885,10 +886,10 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               if (R) R.rotation.z = -2.45 * e;
               if (RE) RE.rotation.z = -0.25 * e;
               if (RW) RW.rotation.z = Math.sin(elapsed * 9) * 0.55 * e;
-              head.rotation.z += 0.14 * e;
-              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.55 * e;
-              cheekMat.emissiveIntensity = 1.2 + 1.1 * e;
-              mouth.scale.x = 1 + 0.35 * e;
+              head.rotation.z += 0.07 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.28 * e;
+              cheekMat.emissiveIntensity = 1.2 + 0.8 * e;
+              mouth.scale.x = 1 + 0.15 * e;
             } else if (behavior === "curious") {
               head.rotation.z += 0.24 * e;
               head.rotation.y += 0.3 * e;
@@ -902,9 +903,9 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               if (LW) LW.rotation.z = Math.sin(elapsed * 10) * 0.3 * e;
               if (RW) RW.rotation.z = -Math.sin(elapsed * 10) * 0.3 * e;
               head.rotation.z += Math.sin(elapsed * 10) * 0.06 * e;
-              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.6 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.12 - 0.35 * e;
               cheekMat.emissiveIntensity = 1.2 + 1.4 * e;
-              mouth.scale.x = 1 + 0.45 * e;
+              mouth.scale.x = 1 + 0.22 * e;
             } else if (behavior === "stretch") {
               if (L) L.rotation.z = 2.85 * e;
               if (R) R.rotation.z = -2.85 * e;
@@ -912,7 +913,9 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               eyeL.scale.y = eyeR.scale.y = 1.12 - 0.7 * e;
               mouth.scale.x = 1 + 0.2 * e;
             } else if (behavior === "sleepy") {
-              head.rotation.x += (0.3 + Math.sin(elapsed * 2.4) * 0.06) * e;
+              head.rotation.x += (0.19 + Math.sin(elapsed * 2.4) * 0.05) * e;
+              head.position.y = 1.3 + 0.05 * e;
+              head.position.z = 0.03 + 0.06 * e;
               head.rotation.z += 0.1 * e;
               eyeL.scale.y = eyeR.scale.y = 1.12 - 0.88 * e;
               if (L) L.rotation.z = 0.1 * e;
@@ -934,10 +937,10 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               if (leftLegRef.current) leftLegRef.current.rotation.x = swing;
               if (rightLegRef.current) rightLegRef.current.rotation.x = -swing;
               // Arms behind the back, hands meeting at the small of it.
-              if (L) { L.rotation.x = 0.58 * e; L.rotation.z = 0.22 * e; }
-              if (R) { R.rotation.x = 0.58 * e; R.rotation.z = -0.22 * e; }
-              if (LE) LE.rotation.x = 0.35 * e;
-              if (RE) RE.rotation.x = 0.35 * e;
+              if (L) { L.rotation.x = 0.62 * e; L.rotation.z = 0.5 * e; }
+              if (R) { R.rotation.x = 0.62 * e; R.rotation.z = -0.5 * e; }
+              if (LE) { LE.rotation.x = 0.85 * e; LE.rotation.z = 0.45 * e; }
+              if (RE) { RE.rotation.x = 0.85 * e; RE.rotation.z = -0.45 * e; }
               head.rotation.x += 0.08 * e;
               head.rotation.y += Math.sin(elapsed * 0.9) * 0.18 * e;
               eyeL.scale.y = eyeR.scale.y = 1.05;
@@ -948,8 +951,10 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               if (bp < 0.62) {
                 const d = bp / 0.62; // sinking in
                 const sink = d * d * (3 - 2 * d);
-                head.rotation.x += 0.42 * sink;
-                head.rotation.z += 0.12 * sink + Math.sin(elapsed * 1.6) * 0.03 * sink;
+                head.rotation.x += 0.24 * sink;
+                head.position.y = 1.3 + 0.06 * sink;
+                head.position.z = 0.03 + 0.08 * sink;
+                head.rotation.z += 0.1 * sink + Math.sin(elapsed * 1.6) * 0.03 * sink;
                 body.rotation.z = Math.sin(elapsed * 1.6) * 0.025 * sink;
                 eyeL.scale.y = eyeR.scale.y = 1.12 - 1.0 * sink;
                 if (L) L.rotation.z = 0.12 * sink;
@@ -958,7 +963,9 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               } else {
                 const w = (bp - 0.62) / 0.38; // jerk awake
                 const snap = Math.sin(Math.min(1, w * 1.6) * Math.PI);
-                head.rotation.x += 0.42 * (1 - Math.min(1, w * 2.2)) - 0.1 * snap;
+                head.rotation.x += 0.24 * (1 - Math.min(1, w * 2.2)) - 0.08 * snap;
+                head.position.y = 1.3 + 0.06 * (1 - Math.min(1, w * 2.2));
+                head.position.z = 0.03 + 0.08 * (1 - Math.min(1, w * 2.2));
                 head.rotation.y += Math.sin(w * Math.PI * 2) * 0.35 * (1 - w);
                 eyeL.scale.y = eyeR.scale.y = 0.12 + 1.25 * Math.min(1, w * 2.2);
                 if (L) L.rotation.z = 0.7 * snap;
@@ -1088,9 +1095,9 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
         body.rotation.z = Math.sin(elapsed * 10) * 0.05 * e;
         body.position.y = Math.abs(Math.sin(elapsed * 10)) * 0.04 * e;
         head.rotation.z = Math.sin(elapsed * 10) * 0.07 * e;
-        eyeL.scale.y = eyeR.scale.y = 1.12 - 0.62 * e;
+        eyeL.scale.y = eyeR.scale.y = 1.12 - 0.38 * e;
         cheekMat.emissiveIntensity = 1.2 + 1.6 * e;
-        mouth.scale.x = 1 + 0.5 * e;
+        mouth.scale.x = 1 + 0.25 * e;
       }
 
       // Soft autonomous blink. The blink timing is irregular enough to avoid a mechanical loop.
