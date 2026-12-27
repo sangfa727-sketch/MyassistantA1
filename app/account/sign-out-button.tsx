@@ -9,7 +9,7 @@ export default function SignOutButton() {
   const router=useRouter();
   async function signOut() {
     setBusy(true); setError("");
-    try { await authClient.signOut(); router.replace("/auth/sign-in"); router.refresh(); }
+    try { const result = await authClient.signOut(); if (result.error) throw new Error(result.error.message || "Sign out failed."); router.replace("/auth/sign-in"); router.refresh(); }
     catch { setError("အကောင့်မှထွက်ရန် မအောင်မြင်ပါ။ ထပ်ကြိုးစားပါ။"); }
     finally { setBusy(false); }
   }
