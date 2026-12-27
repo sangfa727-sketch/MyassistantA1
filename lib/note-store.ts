@@ -23,6 +23,7 @@ const FALLBACK_KEY = "a1-notes-fallback-v1";
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     let request: IDBOpenDBRequest;
+    let settled = false;
     try {
       if (typeof indexedDB === "undefined") throw new Error("IndexedDB is unavailable.");
       request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -38,11 +39,21 @@ function openDb(): Promise<IDBDatabase> {
     };
     request.onsuccess = () => {
       const db = request.result;
+      if (settled) { db.close(); return; }
+      settled = true;
       db.onversionchange = () => db.close();
       resolve(db);
     };
-    request.onerror = () => reject(request.error || new Error("Unable to open note database."));
-    request.onblocked = () => reject(new Error("Note database upgrade is blocked by another open tab."));
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error || new Error("Unable to open note database."));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("Note database upgrade is blocked by another open tab."));
+    };
   });
 }
 
