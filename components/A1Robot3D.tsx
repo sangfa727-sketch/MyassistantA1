@@ -762,8 +762,14 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
     // wiggle, stretch, sleepy nod, polite nod) at irregular intervals,
     // and reacts happily to a press-and-hold poke. Working (thinking)
     // keeps the holographic typing pose; behaviors only own idle.
-    type Behavior = "wave" | "curious" | "happy" | "stretch" | "sleepy" | "nod";
-    const BEHAVIORS: Behavior[] = ["curious", "happy", "stretch", "sleepy", "nod", "wave"];
+    type Behavior = "wave" | "curious" | "happy" | "stretch" | "sleepy" | "nod" | "stroll";
+    const BEHAVIORS: Behavior[] = ["curious", "happy", "stretch", "sleepy", "nod", "wave", "stroll"];
+    // Time-of-day mood: mornings are bright and stretchy, late nights
+    // are slow and sleepy. Weights bias the idle behavior choice.
+    const hour = new Date().getHours();
+    const mood = hour >= 5 && hour < 10 ? "morning" : hour >= 21 || hour < 5 ? "night" : "day";
+    let celebrateUntil = 0;
+    let prevState = stateRef.current;
     let behavior: Behavior = "wave"; // greeting wave on appear
     let behaviorStart = 0.5;
     let behaviorDur = 2.2;
@@ -827,7 +833,7 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
         head.rotation.x = THREE.MathUtils.degToRad(headPitchRef.current) + pointerLookPitch;
         head.rotation.z = lookTilt;
         head.rotation.y = THREE.MathUtils.degToRad(headYawRef.current) + look;
-        eyeL.scale.y = eyeR.scale.y = 1.12 - attention * 0.08;
+        eyeL.scale.y = eyeR.scale.y = (mood === "night" ? 0.82 : 1.12) - attention * 0.08;
 
         if (dragPhase) {
           // While the user is physically moving A1, show a curious reaction.
@@ -854,11 +860,18 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
 
           // Schedule the next idle behavior.
           if (elapsed >= nextBehaviorAt) {
-            const choices = BEHAVIORS.filter((b) => b !== behavior);
-            behavior = choices[Math.floor(Math.random() * choices.length)];
+            const pool = BEHAVIORS.filter((b) => b !== behavior).flatMap((b) => {
+              let weight = 1;
+              if (mood === "morning" && (b === "stretch" || b === "wave" || b === "happy")) weight = 3;
+              if (mood === "night" && (b === "sleepy" || b === "nod")) weight = 3;
+              if (mood === "night" && (b === "happy" || b === "stretch")) weight = 0;
+              return Array(weight).fill(b);
+            });
+            behavior = pool[Math.floor(Math.random() * pool.length)];
             behaviorStart = elapsed;
-            behaviorDur = 1.8 + Math.random() * 0.8;
-            nextBehaviorAt = elapsed + behaviorDur + 4.5 + Math.random() * 4.5;
+            behaviorDur = behavior === "stroll" ? 6.5 : 1.8 + Math.random() * 0.8;
+            nextBehaviorAt =
+              elapsed + behaviorDur + (mood === "night" ? 7 : 4.5) + Math.random() * 4.5;
           }
           const bp = (elapsed - behaviorStart) / behaviorDur;
           if (bp >= 0 && bp <= 1) {
@@ -904,6 +917,29 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               if (L) L.rotation.z = 0.1 * e;
               if (R) R.rotation.z = -0.1 * e;
               cheekMat.emissiveIntensity = 1.2 - 0.5 * e;
+            } else if (behavior === "stroll") {
+              // Hands clasped behind the back, strolling side to side
+              // like a little patrol: center -> right -> center -> left.
+              const phase = bp * Math.PI * 2 - Math.PI / 2;
+              const walkX = Math.sin(phase) * 0.52;
+              const dir = Math.cos(phase); // +1 walking right, -1 left
+              const speed = Math.abs(dir);
+              root.position.x = walkX * Math.min(1, e * 1.6);
+              root.rotation.y =
+                THREE.MathUtils.degToRad(-8) + dir * 0.95 * Math.min(1, e * 1.6);
+              body.position.y = Math.abs(Math.sin(elapsed * 7)) * 0.035 * speed * e;
+              body.rotation.z = Math.sin(elapsed * 7) * 0.03 * speed * e;
+              const swing = Math.sin(elapsed * 7) * 0.52 * speed * e;
+              if (leftLegRef.current) leftLegRef.current.rotation.x = swing;
+              if (rightLegRef.current) rightLegRef.current.rotation.x = -swing;
+              // Arms behind the back, hands meeting at the small of it.
+              if (L) { L.rotation.x = 0.58 * e; L.rotation.z = 0.22 * e; }
+              if (R) { R.rotation.x = 0.58 * e; R.rotation.z = -0.22 * e; }
+              if (LE) LE.rotation.x = 0.35 * e;
+              if (RE) RE.rotation.x = 0.35 * e;
+              head.rotation.x += 0.08 * e;
+              head.rotation.y += Math.sin(elapsed * 0.9) * 0.18 * e;
+              eyeL.scale.y = eyeR.scale.y = 1.05;
             } else if (behavior === "nod") {
               head.rotation.x += (Math.sin(bp * Math.PI * 4) * 0.5 + 0.5) * 0.17 * e;
               if (L) { L.rotation.x = -0.45 * e; L.rotation.z = 0.35 * e; }
@@ -1010,6 +1046,27 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
         core.scale.setScalar(1);
       }
 
+      // Celebrate when an answer arrives: thinking just finished.
+      if (prevState === "thinking" && s !== "thinking") {
+        celebrateUntil = elapsed + 1.7;
+      }
+      prevState = s;
+      if (elapsed < celebrateUntil && s !== "thinking") {
+        const cp = 1 - (celebrateUntil - elapsed) / 1.7;
+        const e = Math.sin(Math.min(1, cp) * Math.PI);
+        const L = leftArmRef.current, R = rightArmRef.current;
+        if (L) L.rotation.z = 2.5 * e;
+        if (R) R.rotation.z = -2.5 * e;
+        if (leftWristRef.current) leftWristRef.current.rotation.z = Math.sin(elapsed * 12) * 0.4 * e;
+        if (rightWristRef.current) rightWristRef.current.rotation.z = -Math.sin(elapsed * 12) * 0.4 * e;
+        body.rotation.z = Math.sin(elapsed * 10) * 0.05 * e;
+        body.position.y = Math.abs(Math.sin(elapsed * 10)) * 0.04 * e;
+        head.rotation.z = Math.sin(elapsed * 10) * 0.07 * e;
+        eyeL.scale.y = eyeR.scale.y = 1.12 - 0.62 * e;
+        cheekMat.emissiveIntensity = 1.2 + 1.6 * e;
+        mouth.scale.x = 1 + 0.5 * e;
+      }
+
       // Soft autonomous blink. The blink timing is irregular enough to avoid a mechanical loop.
       if (elapsed >= nextBlinkAt) {
         blinkUntil = elapsed + 0.14;
@@ -1034,7 +1091,18 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
         if (rightWristRef.current) rightWristRef.current.rotation.set(0, 0, 0);
       }
 
-      // Feet/legs stay planted. There is deliberately no leg bob or vertical sway.
+      // Outside the stroll, feet stay planted and the robot eases back
+      // to center stage facing the user.
+      const strolling = s === "idle" && !dragPhase && behavior === "stroll" &&
+        elapsed - behaviorStart <= behaviorDur;
+      if (!strolling) {
+        const back = Math.min(1, dt * 5);
+        root.position.x += (0 - root.position.x) * back;
+        const baseYaw = THREE.MathUtils.degToRad(-8);
+        root.rotation.y += (baseYaw - root.rotation.y) * back;
+        if (leftLegRef.current) leftLegRef.current.rotation.x *= 1 - back;
+        if (rightLegRef.current) rightLegRef.current.rotation.x *= 1 - back;
+      }
       if (leftLegRef.current) leftLegRef.current.rotation.z = 0;
       if (rightLegRef.current) rightLegRef.current.rotation.z = 0;
 
