@@ -80,3 +80,38 @@ test("accepts negative periodic returns above total loss and negative risk-free 
   assert.ok(Number.isFinite(result.annualizedReturnPercent));
   assert.ok(Number.isFinite(result.maxDrawdownPercent));
 });
+
+
+test("rejects hostile top-level getters without executing them", () => {
+  let executed = false;
+  const input = { ...base };
+  Object.defineProperty(input, "tradeResultsR", { enumerable: true, get() { executed = true; return base.tradeResultsR; } });
+  assert.throws(() => analyzeTradingPerformance(input), { code: "INVALID_PERFORMANCE_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("rejects symbol, non-enumerable, and unknown top-level properties", () => {
+  const symbolInput = { ...base };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => analyzeTradingPerformance(symbolInput), { code: "INVALID_PERFORMANCE_INPUT" });
+  const hiddenInput = { ...base };
+  Object.defineProperty(hiddenInput, "hidden", { value: true });
+  assert.throws(() => analyzeTradingPerformance(hiddenInput), { code: "INVALID_PERFORMANCE_INPUT" });
+  assert.throws(() => analyzeTradingPerformance({ ...base, extra: true }), { code: "UNEXPECTED_PERFORMANCE_FIELD" });
+});
+
+test("rejects hostile trade and period arrays before reading entries", () => {
+  const tradeAccessor = ["1", "2"];
+  Object.defineProperty(tradeAccessor, "0", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => analyzeTradingPerformance({ ...base, tradeResultsR: tradeAccessor }), { code: "INVALID_TRADE_SERIES" });
+  const periodAccessor = ["1", "2"];
+  Object.defineProperty(periodAccessor, "0", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => analyzeTradingPerformance({ ...base, periodReturnsPercent: periodAccessor }), { code: "INVALID_PERIOD_SERIES" });
+  const tradeSymbol = [...base.tradeResultsR];
+  Object.defineProperty(tradeSymbol, Symbol("hidden"), { value: true });
+  assert.throws(() => analyzeTradingPerformance({ ...base, tradeResultsR: tradeSymbol }), { code: "INVALID_TRADE_SERIES" });
+  const periodHidden = [...base.periodReturnsPercent];
+  Object.defineProperty(periodHidden, "extra", { value: true });
+  assert.throws(() => analyzeTradingPerformance({ ...base, periodReturnsPercent: periodHidden }), { code: "INVALID_PERIOD_SERIES" });
+  assert.throws(() => analyzeTradingPerformance({ ...base, tradeResultsR: new Array(2) }), { code: "INVALID_TRADE_SERIES" });
+});
