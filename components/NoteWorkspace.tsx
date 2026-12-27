@@ -614,24 +614,46 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
         if (file.name.toLowerCase().endsWith(".json")) {
           const data = JSON.parse(await file.text());
           if (data.kind !== "a1-note-backup" || !Array.isArray(data.notes)) throw new Error("backup format မမှန်ပါ");
+          if (!Array.isArray(data.categories || []) || !Array.isArray(data.attachments || [])) throw new Error("Backup categories/attachments format မမှန်ပါ။");
           const idMap = new Map<string, string>();
+          const categoryIdMap = new Map<string, string>();
+          const importedCategories: NoteCategory[] = [];
+          for (const raw of data.categories || []) {
+            if (!raw || typeof raw.id !== "string" || typeof raw.name !== "string") throw new Error("Backup category record မမှန်ပါ။");
+            const id = categories.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
+            categoryIdMap.set(raw.id, id);
+            importedCategories.push({ ...raw, id });
+          }
+          const importedNotes: Note[] = [];
           for (const raw of data.notes as Note[]) {
-            const exists = notes.some((n) => n.id === raw.id);
-            const note: Note = { ...newNote(), ...raw, id: exists ? crypto.randomUUID() : raw.id };
-            idMap.set(raw.id, note.id);
-            if (!(await persist(note))) throw new Error("Import note ကို storage ထဲ မသိမ်းနိုင်ပါ။");
+            if (!raw || typeof raw.id !== "string" || typeof raw.title !== "string" || typeof raw.content !== "string") throw new Error("Backup note record မမှန်ပါ။");
+            const id = notes.some((item) => item.id === raw.id) || importedNotes.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
+            idMap.set(raw.id, id);
+            importedNotes.push({
+              ...newNote(),
+              ...raw,
+              id,
+              categoryId: raw.categoryId ? (categoryIdMap.get(raw.categoryId) || raw.categoryId) : null,
+            });
           }
-          for (const raw of (data.categories || []) as NoteCategory[]) {
-            if (!categories.some((c) => c.id === raw.id)) {
-              await saveCategory(raw);
-              setCategories((cur) => [...cur, raw]);
-            }
-          }
+          const importedAttachments: NoteAttachment[] = [];
           for (const raw of data.attachments || []) {
-            if (!raw.dataUrl) continue;
-            const blob = await (await fetch(raw.dataUrl)).blob();
-            await saveAttachment({ id: crypto.randomUUID(), noteId: idMap.get(raw.noteId) || raw.noteId, name: raw.name, type: raw.type, size: raw.size, createdAt: raw.createdAt, blob });
+            if (!raw || typeof raw.dataUrl !== "string" || typeof raw.noteId !== "string" || typeof raw.name !== "string") throw new Error("Backup attachment record မမှန်ပါ။");
+            const mappedNoteId = idMap.get(raw.noteId);
+            if (!mappedNoteId) throw new Error(`Attachment "${raw.name}" သည် Import လုပ်မည့် Note မရှိပါ။`);
+            const response = await fetch(raw.dataUrl);
+            if (!response.ok) throw new Error(`Attachment "${raw.name}" ကို ဖတ်မရပါ။`);
+            const blob = await response.blob();
+            if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error(`Attachment "${raw.name}" သည် 10 MB ထက်ကြီးနေပါသည်။`);
+            importedAttachments.push({
+              id: crypto.randomUUID(), noteId: mappedNoteId, name: raw.name,
+              type: typeof raw.type === "string" ? raw.type : blob.type || "application/octet-stream",
+              size: blob.size, createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(), blob,
+            });
           }
+          await importNoteBundle(importedNotes, importedCategories, importedAttachments);
+          setNotes(await loadNotes());
+          setCategories(await loadCategories());
           setNotice("Backup ကို ပြန်ထည့်ပြီးပါပြီ။");
         } else {
           const text = await file.text();
