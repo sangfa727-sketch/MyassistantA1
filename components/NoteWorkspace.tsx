@@ -32,6 +32,7 @@ import {
   deleteAttachment,
   deleteCategory,
   deleteNoteForever,
+  importNoteBundle,
   loadAllAttachments,
   loadAttachments,
   loadCategories,
@@ -46,6 +47,7 @@ import {
 } from "../lib/note-store";
 import NoteBlockEditor from "./NoteBlockEditor";
 import { createChatRequestBody } from "../lib/chat-request.mjs";
+import { validateNoteBackupData } from "../lib/note-import-validation.mjs";
 
 type View = "home" | "all" | "favorites" | "pinned" | "tasks" | "calendar" | "archive" | "trash";
 type SaveState = "saved" | "saving" | "error";
@@ -233,7 +235,7 @@ export default function NoteWorkspace({
     [activeNotes]
   );
 
-  async function persist(note: Note) {
+  async function persist(note: Note): Promise<boolean> {
     setSaveState("saving");
     try {
       await saveNote(note);
@@ -245,8 +247,11 @@ export default function NoteWorkspace({
         return next;
       });
       setSaveState("saved");
-    } catch {
+      return true;
+    } catch (error) {
       setSaveState("error");
+      setNotice(error instanceof Error ? `Note မသိမ်းနိုင်ပါ: ${error.message}` : "Note မသိမ်းနိုင်ပါ။ Browser storage ကို စစ်ဆေးပါ။");
+      return false;
     }
   }
 
@@ -277,14 +282,14 @@ export default function NoteWorkspace({
   async function createNote(partial: Partial<Note> = {}, open = true) {
     if (open && draftRef.current) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      await persist(draftRef.current);
+      if (!(await persist(draftRef.current))) return null;
     }
     const note = newNote(
       partial.categoryId === undefined && categoryFilterRef.current
         ? { ...partial, categoryId: categoryFilterRef.current }
         : partial
     );
-    await persist(note);
+    if (!(await persist(note))) return null;
     if (open) {
       setTagsText(note.tags.join(", "));
       setDraft(note);
@@ -295,14 +300,15 @@ export default function NoteWorkspace({
 
   async function openNote(note: Note) {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (draftRef.current && draftRef.current.id !== note.id) await persist(draftRef.current);
+    if (draftRef.current && draftRef.current.id !== note.id && !(await persist(draftRef.current))) return;
     setTagsText(note.tags.join(", "));
     setDraft(note);
     setAiResult(null);
     try {
       setAttachments(await loadAttachments(note.id));
-    } catch {
+    } catch (error) {
       setAttachments([]);
+      setNotice(error instanceof Error ? `Attachments မဖတ်နိုင်ပါ: ${error.message}` : "Attachments မဖတ်နိုင်ပါ။");
     }
   }
 
@@ -311,10 +317,15 @@ export default function NoteWorkspace({
     const current = draftRef.current;
     if (current) {
       if (!current.title.trim() && !current.content.trim() && attachments.length === 0) {
-        await deleteNoteForever(current.id).catch(() => {});
-        setNotes((cur) => cur.filter((n) => n.id !== current.id));
-      } else {
-        await persist(current);
+        try {
+          await deleteNoteForever(current.id);
+          setNotes((cur) => cur.filter((n) => n.id !== current.id));
+        } catch (error) {
+          setNotice(error instanceof Error ? `အလွတ် Note ကို ဖျက်မရပါ: ${error.message}` : "အလွတ် Note ကို ဖျက်မရပါ။");
+          return;
+        }
+      } else if (!(await persist(current))) {
+        return;
       }
     }
     setDraft(null);
@@ -322,14 +333,15 @@ export default function NoteWorkspace({
     setFocusMode(false);
   }
 
-  async function patchNote(note: Note, patch: Partial<Note>) {
+  async function patchNote(note: Note, patch: Partial<Note>): Promise<boolean> {
     const next = { ...note, ...patch, updatedAt: Date.now() };
+    if (!(await persist(next))) return false;
     if (draftRef.current?.id === note.id) setDraft(next);
-    await persist(next);
+    return true;
   }
 
   async function trashNote(note: Note) {
-    await patchNote(note, { trashedAt: Date.now() });
+    if (!(await patchNote(note, { trashedAt: Date.now() }))) return;
     if (draftRef.current?.id === note.id) setDraft(null);
     setNotice("Trash ထဲ ရွှေ့လိုက်ပါပြီ။ ပြန်ယူလို့ရပါတယ်။");
   }
@@ -364,8 +376,8 @@ export default function NoteWorkspace({
       try {
         await saveAttachment(attachment);
         setAttachments((cur) => [...cur, attachment]);
-      } catch {
-        setNotice("Attachment သိမ်းလို့မရပါ။ ဒီ browser မှာ IndexedDB မရနိုင်ပါ။");
+      } catch (error) {
+        setNotice(error instanceof Error ? `Attachment သိမ်းမရပါ: ${error.message}` : "Attachment သိမ်းမရပါ။ Browser storage ကို စစ်ပါ။");
       }
     }
   }
@@ -511,29 +523,41 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
       color: NOTE_COLORS[categories.length % NOTE_COLORS.length],
       parentId,
     };
-    await saveCategory(category);
-    setCategories((cur) => [...cur, category]);
+    try {
+      await saveCategory(category);
+      setCategories((cur) => [...cur, category]);
+    } catch (error) {
+      setNotice(error instanceof Error ? `Category ထည့်မရပါ: ${error.message}` : "Category ထည့်မရပါ။");
+    }
   }
   async function renameCategory(category: NoteCategory) {
     const name = await askPrompt("Category အမည်အသစ်", category.name);
     if (!name?.trim()) return;
     const next = { ...category, name: name.trim().slice(0, 60), nameMy: undefined };
-    await saveCategory(next);
-    setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
+    try {
+      await saveCategory(next);
+      setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
+    } catch (error) {
+      setNotice(error instanceof Error ? `Category အမည်ပြောင်းမရပါ: ${error.message}` : "Category အမည်ပြောင်းမရပါ။");
+    }
   }
   async function removeCategory(category: NoteCategory) {
     if (!(await askConfirm(`"${category.name}" category ကို ဖျက်မလား? Note တွေက Quick Notes ထဲ ရွှေ့သွားပါမယ်။`))) return;
-    for (const note of notes.filter((n) => n.categoryId === category.id)) {
-      await persist({ ...note, categoryId: "cat-quick", updatedAt: Date.now() });
+    try {
+      for (const note of notes.filter((n) => n.categoryId === category.id)) {
+        if (!(await persist({ ...note, categoryId: "cat-quick", updatedAt: Date.now() }))) return;
+      }
+      for (const child of categories.filter((c) => c.parentId === category.id)) {
+        const next = { ...child, parentId: null };
+        await saveCategory(next);
+        setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
+      }
+      await deleteCategory(category.id);
+      setCategories((cur) => cur.filter((c) => c.id !== category.id));
+      if (categoryFilter === category.id) setCategoryFilter(null);
+    } catch (error) {
+      setNotice(error instanceof Error ? `Category ဖျက်ရာတွင် မအောင်မြင်ပါ: ${error.message}။ ပြောင်းလဲပြီးသား Note/Category များကို ပြန်စစ်ပါ။` : "Category ဖျက်ရာတွင် မအောင်မြင်ပါ။ ပြောင်းလဲပြီးသား မှတ်တမ်းများကို ပြန်စစ်ပါ။");
     }
-    for (const child of categories.filter((c) => c.parentId === category.id)) {
-      const next = { ...child, parentId: null };
-      await saveCategory(next);
-      setCategories((cur) => cur.map((c) => (c.id === next.id ? next : c)));
-    }
-    await deleteCategory(category.id);
-    setCategories((cur) => cur.filter((c) => c.id !== category.id));
-    if (categoryFilter === category.id) setCategoryFilter(null);
   }
 
   // ---- Export / import ----
@@ -550,19 +574,38 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
   }
 
   async function exportBackup() {
-    const allAttachments = await loadAllAttachments().catch(() => [] as NoteAttachment[]);
-    const encoded = await Promise.all(
-      allAttachments.map(
-        (a) =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve({ id: a.id, noteId: a.noteId, name: a.name, type: a.type, size: a.size, createdAt: a.createdAt, dataUrl: reader.result });
-            reader.onerror = () => resolve(null);
-            reader.readAsDataURL(a.blob);
-          })
-      )
-    );
-    const backup = { app: "MyAssistantA1", kind: "a1-note-backup", version: 1, exportedAt: new Date().toISOString(), notes, categories, attachments: encoded.filter(Boolean) };
+    let allAttachments: NoteAttachment[];
+    try { allAttachments = await loadAllAttachments(); }
+    catch (error) {
+      setNotice(error instanceof Error ? `Backup မထုတ်နိုင်ပါ: Attachment များကို မဖတ်နိုင်ပါ။ ${error.message}` : "Backup မထုတ်နိုင်ပါ။");
+      return;
+    }
+    type EncodedAttachment = { id: string; noteId: string; name: string; type: string; size: number; createdAt: number; dataUrl: string };
+    let encoded: EncodedAttachment[];
+    try {
+      encoded = await Promise.all(
+        allAttachments.map(
+          (a) =>
+            new Promise<EncodedAttachment>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                if (typeof reader.result !== "string") {
+                  reject(new Error(`Attachment "${a.name}" ကို Backup အတွက် ဖတ်မရပါ။`));
+                  return;
+                }
+                resolve({ id: a.id, noteId: a.noteId, name: a.name, type: a.type, size: a.size, createdAt: a.createdAt, dataUrl: reader.result });
+              };
+              reader.onerror = () => reject(reader.error || new Error(`Attachment "${a.name}" ကို ဖတ်မရပါ။`));
+              reader.onabort = () => reject(new Error(`Attachment "${a.name}" ဖတ်ခြင်း ရပ်တန့်သွားသည်။`));
+              reader.readAsDataURL(a.blob);
+            })
+        )
+      );
+    } catch (error) {
+      setNotice(error instanceof Error ? `Backup မပြည့်စုံနိုင်ပါ: ${error.message}` : "Backup မပြည့်စုံနိုင်ပါ။");
+      return;
+    }
+    const backup = { app: "MyAssistantA1", kind: "a1-note-backup", version: 1, exportedAt: new Date().toISOString(), notes, categories, attachments: encoded };
     download(`a1-notes-backup-${todayKey()}.json`, new Blob([JSON.stringify(backup)], { type: "application/json" }));
     setNotice("Backup file ထုတ်ပြီးပါပြီ။ ဒီ file ကို လုံခြုံတဲ့နေရာမှာ သိမ်းပါ။");
   }
@@ -572,29 +615,76 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
       try {
         if (file.name.toLowerCase().endsWith(".json")) {
           const data = JSON.parse(await file.text());
-          if (data.kind !== "a1-note-backup" || !Array.isArray(data.notes)) throw new Error("backup format မမှန်ပါ");
+          const { categories: backupCategories, attachments: backupAttachments } = validateNoteBackupData(data);
           const idMap = new Map<string, string>();
+          const categoryIdMap = new Map<string, string>();
+          const importedCategories: NoteCategory[] = [];
+          const seenCategoryIds = new Set<string>();
+          for (const raw of backupCategories) {
+            if (!raw || typeof raw.id !== "string" || typeof raw.name !== "string" || seenCategoryIds.has(raw.id)) throw new Error("Backup category record မမှန်ပါ သို့မဟုတ် ID ထပ်နေပါသည်။");
+            seenCategoryIds.add(raw.id);
+            const id = categories.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
+            categoryIdMap.set(raw.id, id);
+            importedCategories.push({
+              id,
+              name: raw.name,
+              nameMy: typeof raw.nameMy === "string" ? raw.nameMy : undefined,
+              icon: typeof raw.icon === "string" ? raw.icon : "📁",
+              color: typeof raw.color === "string" ? raw.color : "#6575f5",
+              parentId: typeof raw.parentId === "string" ? raw.parentId : null,
+            });
+          }
+          // Preserve category hierarchy when imported IDs are remapped.
+          const existingCategoryIds = new Set(categories.map((item) => item.id));
+          for (let index = 0; index < importedCategories.length; index++) {
+            const category = importedCategories[index];
+            importedCategories[index] = {
+              ...category,
+              parentId: category.parentId
+                ? categoryIdMap.get(category.parentId) || (existingCategoryIds.has(category.parentId) ? category.parentId : null)
+                : null,
+            };
+          }
+          const validCategoryIds = new Set([...existingCategoryIds, ...importedCategories.map((item) => item.id)]);
+          const importedNotes: Note[] = [];
+          const seenNoteIds = new Set<string>();
           for (const raw of data.notes as Note[]) {
-            const exists = notes.some((n) => n.id === raw.id);
-            const note: Note = { ...newNote(), ...raw, id: exists ? crypto.randomUUID() : raw.id };
-            idMap.set(raw.id, note.id);
-            await persist(note);
+            if (!raw || typeof raw.id !== "string" || typeof raw.title !== "string" || typeof raw.content !== "string" || seenNoteIds.has(raw.id)) throw new Error("Backup note record မမှန်ပါ သို့မဟုတ် ID ထပ်နေပါသည်။");
+            seenNoteIds.add(raw.id);
+            const id = notes.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
+            idMap.set(raw.id, id);
+            importedNotes.push({
+              ...newNote(),
+              ...raw,
+              id,
+              categoryId: raw.categoryId
+                ? (categoryIdMap.get(raw.categoryId) || (validCategoryIds.has(raw.categoryId) ? raw.categoryId : null))
+                : null,
+            });
           }
-          for (const raw of (data.categories || []) as NoteCategory[]) {
-            if (!categories.some((c) => c.id === raw.id)) {
-              await saveCategory(raw);
-              setCategories((cur) => [...cur, raw]);
-            }
+          const importedAttachments: NoteAttachment[] = [];
+          for (const raw of backupAttachments) {
+            if (!raw || typeof raw.dataUrl !== "string" || !raw.dataUrl.startsWith("data:") || raw.dataUrl.length > 14 * 1024 * 1024 || typeof raw.noteId !== "string" || typeof raw.name !== "string") throw new Error("Backup attachment record မမှန်ပါ သို့မဟုတ် Data URL အရွယ်အစား မသင့်တော်ပါ။");
+            const mappedNoteId = idMap.get(raw.noteId);
+            if (!mappedNoteId) throw new Error(`Attachment "${raw.name}" သည် Import လုပ်မည့် Note မရှိပါ။`);
+            const response = await fetch(raw.dataUrl);
+            if (!response.ok) throw new Error(`Attachment "${raw.name}" ကို ဖတ်မရပါ။`);
+            const blob = await response.blob();
+            if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error(`Attachment "${raw.name}" သည် 10 MB ထက်ကြီးနေပါသည်။`);
+            importedAttachments.push({
+              id: crypto.randomUUID(), noteId: mappedNoteId, name: raw.name,
+              type: typeof raw.type === "string" ? raw.type : blob.type || "application/octet-stream",
+              size: blob.size, createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(), blob,
+            });
           }
-          for (const raw of data.attachments || []) {
-            if (!raw.dataUrl) continue;
-            const blob = await (await fetch(raw.dataUrl)).blob();
-            await saveAttachment({ id: crypto.randomUUID(), noteId: idMap.get(raw.noteId) || raw.noteId, name: raw.name, type: raw.type, size: raw.size, createdAt: raw.createdAt, blob }).catch(() => {});
-          }
+          await importNoteBundle(importedNotes, importedCategories, importedAttachments);
+          setNotes(await loadNotes());
+          setCategories(await loadCategories());
           setNotice("Backup ကို ပြန်ထည့်ပြီးပါပြီ။");
         } else {
           const text = await file.text();
-          await createNote({ title: file.name.replace(/\.(md|txt)$/i, ""), content: text }, false);
+          const imported = await createNote({ title: file.name.replace(/\.(md|txt)$/i, ""), content: text }, false);
+          if (!imported) throw new Error("Note ကို storage ထဲ မသိမ်းနိုင်ပါ။");
           setNotice(`"${file.name}" ကို note အဖြစ် ထည့်ပြီးပါပြီ။`);
         }
       } catch (e) {
@@ -623,7 +713,9 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (draftRef.current) void saveNote(draftRef.current).catch(() => {});
+    if (draftRef.current) void saveNote(draftRef.current).catch(() => {
+      // Unmount cannot display a notice; the editor reports failures during normal saves.
+    });
   }, []);
 
   useEffect(() => {
@@ -888,7 +980,7 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
                     {view === "trash" ? (
                       <>
                         <button onClick={() => void patchNote(note, { trashedAt: null })}>Restore</button>
-                        <button className="danger" onClick={() => void askConfirm("ဒီ note ကို အပြီးဖျက်မလား? ပြန်ယူလို့မရပါ။").then((ok) => { if (ok) void deleteNoteForever(note.id).then(() => setNotes((cur) => cur.filter((n) => n.id !== note.id))); })}>Delete</button>
+                        <button className="danger" onClick={() => void askConfirm("ဒီ note ကို အပြီးဖျက်မလား? ပြန်ယူလို့မရပါ။").then(async (ok) => { if (!ok) return; try { await deleteNoteForever(note.id); setNotes((cur) => cur.filter((n) => n.id !== note.id)); } catch (error) { setNotice(error instanceof Error ? `Note အပြီးဖျက်မရပါ: ${error.message}` : "Note အပြီးဖျက်မရပါ။"); } })}>Delete</button>
                       </>
                     ) : (
                       <>
@@ -1052,7 +1144,7 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
                   <button onClick={() => exportNote(draft, "txt")}>Export .txt</button>
                   <button onClick={() => exportNote(draft, "html")}>Export .html</button>
                   <button onClick={() => duplicateNote(draft)}>Duplicate</button>
-                  <button onClick={() => void patchNote(draft, { archivedAt: draft.archivedAt ? null : Date.now() }).then(() => setDraft(null))}>
+                  <button onClick={() => void patchNote(draft, { archivedAt: draft.archivedAt ? null : Date.now() }).then((saved) => { if (saved) setDraft(null); })}>
                     {draft.archivedAt ? "Unarchive" : "Archive"}
                   </button>
                   <button className="danger" onClick={() => void trashNote(draft)}>Trash</button>

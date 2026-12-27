@@ -1,0 +1,1 @@
+export function runIdbTransaction<T>(db: Pick<IDBDatabase, "transaction">, storeNames: string | string[], mode: IDBTransactionMode, schedule: (transaction: IDBTransaction) => IDBRequest<T> | undefined, onRequestSuccess?: (result: T, transaction: IDBTransaction) => void): Promise<T | undefined>;
