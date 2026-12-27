@@ -39,12 +39,12 @@ test("token reset screen uses token URL and password confirmation, not an OTP fi
 
 test("legacy root reset token links redirect to the working auth reset form", async ({ page }) => {
   await page.goto("http://127.0.0.1:3000/reset-password/expired-test-token");
-  await expect(page).toHaveURL(/\\/auth\\/reset-password\\?token=expired-test-token$/);
+  await expect(page).toHaveURL("http://127.0.0.1:3000/auth/reset-password?token=expired-test-token");
   await expect(page.getByRole("heading", { name: "စကားဝှက်အသစ်ထားရန်" })).toBeVisible();
 });
 
 test("nested auth reset token links do not return 404", async ({ page }) => {
   await page.goto("http://127.0.0.1:3000/auth/reset-password/expired-test-token");
-  await expect(page).toHaveURL(/\\/auth\\/reset-password\\?token=expired-test-token$/);
+  await expect(page).toHaveURL("http://127.0.0.1:3000/auth/reset-password?token=expired-test-token");
   await expect(page.getByLabel("စကားဝှက်အသစ်")).toBeVisible();
 });
