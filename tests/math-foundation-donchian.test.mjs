@@ -81,3 +81,56 @@ test("Donchian rejects invalid input, periods, OHLC, scale and sparse arrays", (
   assert.throws(() => calculateDonchianChannel({ candles: [{ high: "1.1234567890123", low: "1", close: "1" }], period: 1 }), e => e.code === "INVALID_DONCHIAN_PRICE_SCALE");
   assert.throws(() => calculateDonchianChannel({ candles: new Array(3), period: 3 }), e => e.code === "INVALID_DONCHIAN_SERIES");
 });
+
+
+test("Donchian rejects hostile top-level and candle data properties without invoking getters", () => {
+  let invoked = false;
+  const topLevelGetter = {};
+  Object.defineProperty(topLevelGetter, "candles", { enumerable: true, get() { invoked = true; return candles; } });
+  assert.throws(() => calculateDonchianChannel(topLevelGetter), e => e.code === "INVALID_DONCHIAN_INPUT");
+  assert.equal(invoked, false);
+
+  const topLevelSymbol = { candles };
+  Object.defineProperty(topLevelSymbol, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateDonchianChannel(topLevelSymbol), e => e.code === "INVALID_DONCHIAN_INPUT");
+
+  const hiddenTopLevel = { candles };
+  Object.defineProperty(hiddenTopLevel, "period", { value: 3, enumerable: false });
+  assert.throws(() => calculateDonchianChannel(hiddenTopLevel), e => e.code === "INVALID_DONCHIAN_INPUT");
+
+  const candleGetter = {};
+  Object.defineProperties(candleGetter, {
+    high: { enumerable: true, value: "10" },
+    low: { enumerable: true, value: "8" },
+    close: { enumerable: true, get() { invoked = true; return "9"; } }
+  });
+  assert.throws(() => calculateDonchianChannel({ candles: [candleGetter], period: 1 }), e => e.code === "INVALID_DONCHIAN_INPUT");
+  assert.equal(invoked, false);
+
+  const candleSymbol = { high: "10", low: "8", close: "9" };
+  candleSymbol[Symbol("extra")] = true;
+  assert.throws(() => calculateDonchianChannel({ candles: [candleSymbol], period: 1 }), e => e.code === "INVALID_DONCHIAN_INPUT");
+
+  const hiddenCandle = { high: "10", low: "8", close: "9" };
+  Object.defineProperty(hiddenCandle, "timestamp", { value: 1, enumerable: false });
+  assert.throws(() => calculateDonchianChannel({ candles: [hiddenCandle], period: 1 }), e => e.code === "INVALID_DONCHIAN_INPUT");
+});
+
+test("Donchian rejects accessor, custom-property and symbol candle arrays", () => {
+  let invoked = false;
+  const accessorArray = new Array(1);
+  Object.defineProperty(accessorArray, "0", { enumerable: true, get() { invoked = true; return candles[0]; } });
+  assert.throws(() => calculateDonchianChannel({ candles: accessorArray, period: 1 }), e => e.code === "INVALID_DONCHIAN_SERIES");
+  assert.equal(invoked, false);
+
+  const customArray = [candles[0]];
+  customArray.extra = true;
+  assert.throws(() => calculateDonchianChannel({ candles: customArray, period: 1 }), e => e.code === "INVALID_DONCHIAN_SERIES");
+
+  const symbolArray = [candles[0]];
+  symbolArray[Symbol("extra")] = true;
+  assert.throws(() => calculateDonchianChannel({ candles: symbolArray, period: 1 }), e => e.code === "INVALID_DONCHIAN_SERIES");
+
+  const subclassArray = new (class extends Array {}) (candles[0]);
+  assert.throws(() => calculateDonchianChannel({ candles: subclassArray, period: 1 }), e => e.code === "INVALID_DONCHIAN_SERIES");
+});
