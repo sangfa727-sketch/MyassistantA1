@@ -1194,3 +1194,5 @@ html[data-theme="light"] .hr-status button.active.absent{color:#dc2626}
   .salary-result span{white-space:normal;text-align:right}
 }
 @media(prefers-reduced-motion:reduce){.cell-menu{animation:none}.note-sheet-actions button{transition:none}}
+
+.settings-card a.settings-row{width:100%;display:flex;align-items:center;gap:11px;padding:14px;border-bottom:1px solid var(--line);color:var(--text);text-decoration:none}.settings-card a.settings-row>span{width:32px;height:32px;display:grid;place-items:center;border-radius:11px;background:var(--surface-2)}.settings-card a.settings-row>div{flex:1}.settings-card a.settings-row strong{display:block;font-size:12px}.settings-card a.settings-row small{display:block;margin-top:3px;color:var(--muted);font-size:9px}
