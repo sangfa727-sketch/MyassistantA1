@@ -138,7 +138,7 @@ function Form() {
               <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\\D/g, "").slice(0, 6))} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-900 p-3" />
             </label>
           )}
-          {((path === "sign-in" || path === "sign-up" || path === "reset-password") && !verifyStep) && (
+          {((path === "sign-in" || path === "sign-up") && !verifyStep) && (
             <label className="block text-sm">စကားဝှက်
               <input type="password" minLength={8} required autoComplete={path === "sign-in" ? "current-password" : "new-password"} value={password} onChange={event => setPassword(event.target.value)} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-900 p-3" />
             </label>
