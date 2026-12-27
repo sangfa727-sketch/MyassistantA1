@@ -44,7 +44,7 @@ function Form() {
         setVerifyStep(true);
         setMessage("Email သို့ပို့ထားသော ၆ လုံး OTP ကုဒ်ကို ထည့်ပါ။");
       } else if (path === "sign-up" && verifyStep) {
-        if (!/^\\d{6}$/.test(otp)) throw new Error("OTP ကုဒ် ၆ လုံး အတိအကျ ထည့်ပါ။");
+        if (!/^\d{6}$/.test(otp)) throw new Error("OTP ကုဒ် ၆ လုံး အတိအကျ ထည့်ပါ။");
         const result = await (authClient as any).emailOtp.verifyEmail({
           email: email.trim(),
           otp,
@@ -68,7 +68,7 @@ function Form() {
         setOtpStep(true);
         setMessage("အကောင့်ရှိပါက Password reset OTP ကို Email ပို့ထားပါပြီ။ Email တစ်ခုတည်းကိုသာ အသုံးပြုပြီး ကုဒ်နှင့် စကားဝှက်အသစ် ထည့်ပါ။");
       } else if (path === "forgot-password" && otpStep) {
-        if (!/^\\d{6}$/.test(otp)) throw new Error("OTP ကုဒ် ၆ လုံး အတိအကျ ထည့်ပါ။");
+        if (!/^\d{6}$/.test(otp)) throw new Error("OTP ကုဒ် ၆ လုံး အတိအကျ ထည့်ပါ။");
         if (password.length < 8) throw new Error("စကားဝှက် အနည်းဆုံး ၈ လုံး လိုအပ်ပါသည်။");
         if (password !== confirmPassword) throw new Error("စကားဝှက်နှစ်ခု မတူညီပါ။");
         const result = await (authClient as any).emailOtp.resetPassword({
@@ -135,7 +135,7 @@ function Form() {
           )}
           {(verifyStep || otpStep) && (
             <label className="block text-sm">၆ လုံး Email OTP
-              <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\\D/g, "").slice(0, 6))} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-900 p-3" />
+              <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-900 p-3" />
             </label>
           )}
           {((path === "sign-in" || path === "sign-up") && !verifyStep) && (
