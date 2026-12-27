@@ -572,7 +572,12 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
   }
 
   async function exportBackup() {
-    const allAttachments = await loadAllAttachments().catch(() => [] as NoteAttachment[]);
+    let allAttachments: NoteAttachment[];
+    try { allAttachments = await loadAllAttachments(); }
+    catch (error) {
+      setNotice(error instanceof Error ? `Backup မထုတ်နိုင်ပါ: Attachment များကို မဖတ်နိုင်ပါ။ ${error.message}` : "Backup မထုတ်နိုင်ပါ။");
+      return;
+    }
     const encoded = await Promise.all(
       allAttachments.map(
         (a) =>
@@ -616,7 +621,8 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
           setNotice("Backup ကို ပြန်ထည့်ပြီးပါပြီ။");
         } else {
           const text = await file.text();
-          await createNote({ title: file.name.replace(/\.(md|txt)$/i, ""), content: text }, false);
+          const imported = await createNote({ title: file.name.replace(/\.(md|txt)$/i, ""), content: text }, false);
+          if (!imported) throw new Error("Note ကို storage ထဲ မသိမ်းနိုင်ပါ။");
           setNotice(`"${file.name}" ကို note အဖြစ် ထည့်ပြီးပါပြီ။`);
         }
       } catch (e) {
@@ -1076,7 +1082,7 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
                   <button onClick={() => exportNote(draft, "txt")}>Export .txt</button>
                   <button onClick={() => exportNote(draft, "html")}>Export .html</button>
                   <button onClick={() => duplicateNote(draft)}>Duplicate</button>
-                  <button onClick={() => void patchNote(draft, { archivedAt: draft.archivedAt ? null : Date.now() }).then(() => setDraft(null))}>
+                  <button onClick={() => void patchNote(draft, { archivedAt: draft.archivedAt ? null : Date.now() }).then((saved) => { if (saved) setDraft(null); })}>
                     {draft.archivedAt ? "Unarchive" : "Archive"}
                   </button>
                   <button className="danger" onClick={() => void trashNote(draft)}>Trash</button>
