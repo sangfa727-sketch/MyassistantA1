@@ -618,16 +618,20 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
           const idMap = new Map<string, string>();
           const categoryIdMap = new Map<string, string>();
           const importedCategories: NoteCategory[] = [];
+          const seenCategoryIds = new Set<string>();
           for (const raw of data.categories || []) {
-            if (!raw || typeof raw.id !== "string" || typeof raw.name !== "string") throw new Error("Backup category record မမှန်ပါ။");
+            if (!raw || typeof raw.id !== "string" || typeof raw.name !== "string" || seenCategoryIds.has(raw.id)) throw new Error("Backup category record မမှန်ပါ သို့မဟုတ် ID ထပ်နေပါသည်။");
+            seenCategoryIds.add(raw.id);
             const id = categories.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
             categoryIdMap.set(raw.id, id);
             importedCategories.push({ ...raw, id });
           }
           const importedNotes: Note[] = [];
+          const seenNoteIds = new Set<string>();
           for (const raw of data.notes as Note[]) {
-            if (!raw || typeof raw.id !== "string" || typeof raw.title !== "string" || typeof raw.content !== "string") throw new Error("Backup note record မမှန်ပါ။");
-            const id = notes.some((item) => item.id === raw.id) || importedNotes.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
+            if (!raw || typeof raw.id !== "string" || typeof raw.title !== "string" || typeof raw.content !== "string" || seenNoteIds.has(raw.id)) throw new Error("Backup note record မမှန်ပါ သို့မဟုတ် ID ထပ်နေပါသည်။");
+            seenNoteIds.add(raw.id);
+            const id = notes.some((item) => item.id === raw.id) ? crypto.randomUUID() : raw.id;
             idMap.set(raw.id, id);
             importedNotes.push({
               ...newNote(),
@@ -638,7 +642,7 @@ YYYY-MM-DD|အမည်|09:00|17:00|30|
           }
           const importedAttachments: NoteAttachment[] = [];
           for (const raw of data.attachments || []) {
-            if (!raw || typeof raw.dataUrl !== "string" || typeof raw.noteId !== "string" || typeof raw.name !== "string") throw new Error("Backup attachment record မမှန်ပါ။");
+            if (!raw || typeof raw.dataUrl !== "string" || !raw.dataUrl.startsWith("data:") || raw.dataUrl.length > 14 * 1024 * 1024 || typeof raw.noteId !== "string" || typeof raw.name !== "string") throw new Error("Backup attachment record မမှန်ပါ သို့မဟုတ် Data URL အရွယ်အစား မသင့်တော်ပါ။");
             const mappedNoteId = idMap.get(raw.noteId);
             if (!mappedNoteId) throw new Error(`Attachment "${raw.name}" သည် Import လုပ်မည့် Note မရှိပါ။`);
             const response = await fetch(raw.dataUrl);
