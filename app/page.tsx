@@ -6,14 +6,17 @@ import { clearMemory, loadMemory, saveMemory, type A1Memory } from "../lib/a1-me
 import { createChatRequestBody } from "../lib/chat-request.mjs";
 import { readBrowserValue, writeBrowserValue, removeBrowserValue } from "../lib/browser-storage.mjs";
 import NoteWorkspace, { type NoteTopBarActions } from "../components/NoteWorkspace";
+import { newNote, saveNote } from "../lib/note-store";
+import { serializeLedger } from "../lib/note-core.mjs";
+import type { PreparedLedger } from "../lib/accountant-ledger.mjs";
 
-type Message = { id:string; role:"user"|"assistant"; content:string; createdAt:number };
+type Message = { id:string; role:"user"|"assistant"; content:string; createdAt:number; ledger?:PreparedLedger; ledgerSaved?:boolean };
 type Task = { id:string; title:string; done:boolean; createdAt:number };
 type Tab = "home" | "a1" | "chat" | "notes" | "tasks" | "me";
 type UiMode = "current" | "glass";
 
 const starter:Message[]=[{id:"welcome",role:"assistant",content:"မင်္ဂလာပါ 👋 ကျွန်တော် A1 ပါ။ မေးခွန်းဖြေခြင်း၊ စာရေးခြင်း၊ ဘာသာပြန်ခြင်း၊ အစီအစဉ်ဆွဲခြင်း၊ coding နဲ့ နေ့စဉ်လုပ်ငန်းတွေမှာ ကူညီပေးနိုင်ပါတယ်။ ဘာလုပ်ပေးရမလဲ?",createdAt:Date.now()}];
-const suggestions=["ဒီနေ့အတွက် အလုပ်အစီအစဉ်ဆွဲပေးပါ","ဒီစာကို မြန်မာလို ဘာသာပြန်ပေးပါ","business idea ၅ ခု ပေးပါ","ဒီ code ကို စစ်ပေးပါ"];
+const suggestions=["ဒီနေ့အတွက် အလုပ်အစီအစဉ်ဆွဲပေးပါ","ဒီစာကို မြန်မာလို ဘာသာပြန်ပေးပါ","ဒီလ အရောင်း ၅ သိန်း၊ အဝယ် ၃ သိန်း၊ အသုံးစရိတ် ၅ သောင်း — အမြတ်တွက်ပေးပါ","ဒီ code ကို စစ်ပေးပါ"];
 
 export default function Home(){
  const [tab,setTab]=useState<Tab>("home");
@@ -47,7 +50,7 @@ export default function Home(){
    const apiBase=(process.env.NEXT_PUBLIC_API_BASE_URL||"").replace(/\/$/,"");
     const response=await fetch(`${apiBase}/api/chat`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(createChatRequestBody(value,sessionId||undefined))});
    const data=await response.json();if(!response.ok)throw new Error(data?.error||"Request failed");if(data.sessionId){setSessionId(data.sessionId);writeBrowserValue("a1-session-id",data.sessionId)}
-   setMessages(cur=>[...cur,{id:crypto.randomUUID(),role:"assistant",content:data.reply,createdAt:Date.now()}]);
+   setMessages(cur=>[...cur,{id:crypto.randomUUID(),role:"assistant",content:data.reply,createdAt:Date.now(),...(data.ledger?{ledger:data.ledger as PreparedLedger}:{})}]);
   }catch(e){setMessages(cur=>[...cur,{id:crypto.randomUUID(),role:"assistant",content:"⚠️ "+(e instanceof Error?e.message:"ချိတ်ဆက်မှု မအောင်မြင်ပါ။"),createdAt:Date.now()}])}
   finally{setBusy(false)}
  }
@@ -71,6 +74,12 @@ export default function Home(){
  async function addTask(seed?:string){const value=await askPrompt("Task အသစ်ရေးပါ",seed||"");if(value?.trim())setTasks(v=>[...v,{id:crypto.randomUUID(),title:value.trim().slice(0,240),done:false,createdAt:Date.now()}])}
  function toggleTask(id:string){setTasks(v=>v.map(t=>t.id===id?{...t,done:!t.done}:t))}
  function deleteTask(id:string){setTasks(v=>v.filter(t=>t.id!==id))}
+ async function saveLedgerToNote(m:Message){
+  if(!m.ledger||m.ledgerSaved)return;
+  const content=m.content+"\n\n```ledger\n"+serializeLedger(m.ledger.openingBalance,m.ledger.entries)+"\n```";
+  try{await saveNote(newNote({title:m.ledger.title,content,categoryId:"cat-business"}));setMessages(cur=>cur.map(x=>x.id===m.id?{...x,ledgerSaved:true}:x));setTab("notes")}
+  catch{showNotice("စာရင်းကို Note ထဲ သိမ်းမရပါ။ Browser storage ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။")}
+ }
  function saveAssistantTask(text:string){const title=text.replace(/^\s+/,"").slice(0,240);if(!title)return;setTasks(v=>[...v,{id:crypto.randomUUID(),title,done:false,createdAt:Date.now()}]);setTab("tasks")}
 
  async function planTasks(){
@@ -139,7 +148,7 @@ export default function Home(){
 
   {tab==="chat"&&<section className="chat-page">
    <div className="chat-title"><div><span className="eyebrow">A1 ASSISTANT</span><h1>စကားပြောကြရအောင်</h1></div><button className="clear-btn" onClick={clearChat}>Clear</button></div>
-   <div className="messages">{messages.map(m=><article key={m.id} className={m.role==="user"?"message user":"message"}><div className="bubble">{m.content}</div>{m.role==="assistant"&&m.id!=="welcome"&&<div className="message-actions"><button className="speak-btn" onClick={()=>speak(m.id,m.content)}>{speakingId===m.id?"◼ Stop":"🔊 နားထောင်"}</button><button className="speak-btn" onClick={()=>saveAssistantTask(m.content)}>＋ Task ထဲသိမ်း</button></div>}</article>)}{busy&&<article className="message"><div className="bubble typing"><span/><span/><span/></div></article>}<div ref={bottomRef}/></div>
+   <div className="messages">{messages.map(m=><article key={m.id} className={m.role==="user"?"message user":"message"}><div className="bubble">{m.content}</div>{m.role==="assistant"&&m.id!=="welcome"&&<div className="message-actions"><button className="speak-btn" onClick={()=>speak(m.id,m.content)}>{speakingId===m.id?"◼ Stop":"🔊 နားထောင်"}</button><button className="speak-btn" onClick={()=>saveAssistantTask(m.content)}>＋ Task ထဲသိမ်း</button>{m.ledger&&<button className="speak-btn" onClick={()=>saveLedgerToNote(m)} disabled={m.ledgerSaved}>{m.ledgerSaved?"🧾 Note ထဲ သိမ်းပြီး":"🧾 စာရင်း Note ထဲသိမ်း"}</button>}</div>}</article>)}{busy&&<article className="message"><div className="bubble typing"><span/><span/><span/></div></article>}<div ref={bottomRef}/></div>
   </section>}
 
   {tab==="notes"&&<NoteWorkspace onRegisterActions={setNoteActions}/>}
