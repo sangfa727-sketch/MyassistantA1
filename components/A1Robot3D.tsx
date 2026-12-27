@@ -762,8 +762,8 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
     // wiggle, stretch, sleepy nod, polite nod) at irregular intervals,
     // and reacts happily to a press-and-hold poke. Working (thinking)
     // keeps the holographic typing pose; behaviors only own idle.
-    type Behavior = "wave" | "curious" | "happy" | "stretch" | "sleepy" | "nod" | "stroll";
-    const BEHAVIORS: Behavior[] = ["curious", "happy", "stretch", "sleepy", "nod", "wave", "stroll"];
+    type Behavior = "wave" | "curious" | "happy" | "stretch" | "sleepy" | "nod" | "stroll" | "doze";
+    const BEHAVIORS: Behavior[] = ["curious", "happy", "stretch", "sleepy", "nod", "wave", "stroll", "doze"];
     // Time-of-day mood: mornings are bright and stretchy, late nights
     // are slow and sleepy. Weights bias the idle behavior choice.
     const hour = new Date().getHours();
@@ -863,13 +863,14 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
             const pool = BEHAVIORS.filter((b) => b !== behavior).flatMap((b) => {
               let weight = 1;
               if (mood === "morning" && (b === "stretch" || b === "wave" || b === "happy")) weight = 3;
-              if (mood === "night" && (b === "sleepy" || b === "nod")) weight = 3;
+              if (mood === "night" && (b === "sleepy" || b === "nod" || b === "doze")) weight = 3;
+              if (mood === "morning" && b === "doze") weight = 0;
               if (mood === "night" && (b === "happy" || b === "stretch")) weight = 0;
               return Array(weight).fill(b);
             });
             behavior = pool[Math.floor(Math.random() * pool.length)];
             behaviorStart = elapsed;
-            behaviorDur = behavior === "stroll" ? 6.5 : 1.8 + Math.random() * 0.8;
+            behaviorDur = behavior === "stroll" ? 6.5 : behavior === "doze" ? 4.6 : 1.8 + Math.random() * 0.8;
             nextBehaviorAt =
               elapsed + behaviorDur + (mood === "night" ? 7 : 4.5) + Math.random() * 4.5;
           }
@@ -940,6 +941,31 @@ export default function A1Robot3D({ state, bodyYaw, bodyPitch, headYaw, headPitc
               head.rotation.x += 0.08 * e;
               head.rotation.y += Math.sin(elapsed * 0.9) * 0.18 * e;
               eyeL.scale.y = eyeR.scale.y = 1.05;
+            } else if (behavior === "doze") {
+              // Nothing to do, so A1 dozes off: head sinks slowly, eyes
+              // close, body sways — then jerks awake with wide eyes and
+              // a sheepish look around.
+              if (bp < 0.62) {
+                const d = bp / 0.62; // sinking in
+                const sink = d * d * (3 - 2 * d);
+                head.rotation.x += 0.42 * sink;
+                head.rotation.z += 0.12 * sink + Math.sin(elapsed * 1.6) * 0.03 * sink;
+                body.rotation.z = Math.sin(elapsed * 1.6) * 0.025 * sink;
+                eyeL.scale.y = eyeR.scale.y = 1.12 - 1.0 * sink;
+                if (L) L.rotation.z = 0.12 * sink;
+                if (R) R.rotation.z = -0.12 * sink;
+                cheekMat.emissiveIntensity = 1.2 - 0.6 * sink;
+              } else {
+                const w = (bp - 0.62) / 0.38; // jerk awake
+                const snap = Math.sin(Math.min(1, w * 1.6) * Math.PI);
+                head.rotation.x += 0.42 * (1 - Math.min(1, w * 2.2)) - 0.1 * snap;
+                head.rotation.y += Math.sin(w * Math.PI * 2) * 0.35 * (1 - w);
+                eyeL.scale.y = eyeR.scale.y = 0.12 + 1.25 * Math.min(1, w * 2.2);
+                if (L) L.rotation.z = 0.7 * snap;
+                if (R) R.rotation.z = -0.7 * snap;
+                cheekMat.emissiveIntensity = 0.6 + 1.2 * snap;
+                mouth.scale.x = 1 + 0.3 * snap;
+              }
             } else if (behavior === "nod") {
               head.rotation.x += (Math.sin(bp * Math.PI * 4) * 0.5 + 0.5) * 0.17 * e;
               if (L) { L.rotation.x = -0.45 * e; L.rotation.z = 0.35 * e; }
