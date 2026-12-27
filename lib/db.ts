@@ -52,9 +52,6 @@ export async function getSession(sessionId: string): Promise<StoredSession | nul
   if (!row || typeof row.id !== "string") return null;
   return {
     id: row.id,
-    memory: row.memory && typeof row.memory === "object" && !Array.isArray(row.memory)
-      ? row.memory as Record<string, unknown>
-      : null,
     created_at: String(row.created_at ?? ""),
     updated_at: String(row.updated_at ?? "")
   };
