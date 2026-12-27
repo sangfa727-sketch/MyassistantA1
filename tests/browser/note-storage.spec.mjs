@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test("Note workspace persists a quick note in real browser IndexedDB", async ({ page }) => {
   const marker = `PR171-browser-e2e-${Date.now()}`;
-  await page.goto("/");
+  await page.goto("http://127.0.0.1:3000/");
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise((resolve, reject) => {
