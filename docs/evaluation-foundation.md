@@ -8,7 +8,8 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 
 - A suite has a stable ID, semantic version, and non-empty set of uniquely identified cases.
 - Each case contains explicit input and expected output values.
-- The runner receives the engine adapter as a function and compares returned values using deep structural equality.
+- The runner receives a synchronous engine adapter, passes it a structured clone of each fixture input, and compares returned values using deep structural equality.
+- Promise/thenable results are recorded as errors; async adapters require a separately designed async runner.
 - Every case yields `passed`, `failed`, or `error`; one error does not stop later cases.
 - Reports include suite identity, totals, pass rate, and per-case evidence.
 - Suite definitions reject unknown fields, duplicate IDs, and accessor properties.
