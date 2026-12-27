@@ -107,3 +107,50 @@ test("Stochastic rejects invalid timestamps and non-plain candles", () => {
   const invalidCandle = Array.from({ length: 3 }, () => new Date());
   assert.throws(() => calculateStochastic({ candles: invalidCandle, kPeriod: 3, smoothKPeriod: 1, dPeriod: 1 }), e => e.code === "INVALID_STOCHASTIC_INPUT");
 });
+
+
+test("Stochastic rejects hostile top-level and candle getters without executing them", () => {
+  let topLevelGetterExecuted = false;
+  const hostileInput = { kPeriod: 3, smoothKPeriod: 1, dPeriod: 1 };
+  Object.defineProperty(hostileInput, "candles", { enumerable: true, get() { topLevelGetterExecuted = true; return candles; } });
+  assert.throws(() => calculateStochastic(hostileInput), e => e.code === "INVALID_STOCHASTIC_INPUT");
+  assert.equal(topLevelGetterExecuted, false);
+
+  let candleGetterExecuted = false;
+  const hostileCandle = { high: "5", low: "1", close: "2" };
+  Object.defineProperty(hostileCandle, "open", { enumerable: true, get() { candleGetterExecuted = true; return "2"; } });
+  assert.throws(() => calculateStochastic({ candles: [hostileCandle, ...candles.slice(0, 2)], kPeriod: 3, smoothKPeriod: 1, dPeriod: 1 }), e => e.code === "INVALID_STOCHASTIC_INPUT");
+  assert.equal(candleGetterExecuted, false);
+});
+
+test("Stochastic rejects symbol and non-enumerable properties on input and candle records", () => {
+  const symbolInput = { candles, kPeriod: 3, smoothKPeriod: 1, dPeriod: 1, [Symbol("hidden")]: true };
+  assert.throws(() => calculateStochastic(symbolInput), e => e.code === "INVALID_STOCHASTIC_INPUT");
+
+  const hiddenInput = { candles, kPeriod: 3, smoothKPeriod: 1, dPeriod: 1 };
+  Object.defineProperty(hiddenInput, "hidden", { value: true });
+  assert.throws(() => calculateStochastic(hiddenInput), e => e.code === "INVALID_STOCHASTIC_INPUT");
+
+  const symbolCandle = { high: "5", low: "1", close: "2", [Symbol("hidden")]: true };
+  assert.throws(() => calculateStochastic({ candles: [symbolCandle, ...candles.slice(0, 2)], kPeriod: 3, smoothKPeriod: 1, dPeriod: 1 }), e => e.code === "INVALID_STOCHASTIC_INPUT");
+
+  const hiddenCandle = { high: "5", low: "1", close: "2" };
+  Object.defineProperty(hiddenCandle, "hidden", { value: true });
+  assert.throws(() => calculateStochastic({ candles: [hiddenCandle, ...candles.slice(0, 2)], kPeriod: 3, smoothKPeriod: 1, dPeriod: 1 }), e => e.code === "INVALID_STOCHASTIC_INPUT");
+});
+
+test("Stochastic rejects candle array accessors, custom properties and symbols", () => {
+  let getterExecuted = false;
+  const accessorArray = [ ...candles ];
+  Object.defineProperty(accessorArray, "0", { enumerable: true, get() { getterExecuted = true; return candles[0]; } });
+  assert.throws(() => calculateStochastic({ candles: accessorArray }), e => e.code === "INVALID_STOCHASTIC_SERIES");
+  assert.equal(getterExecuted, false);
+
+  const customArray = [ ...candles ];
+  customArray.extra = true;
+  assert.throws(() => calculateStochastic({ candles: customArray }), e => e.code === "INVALID_STOCHASTIC_SERIES");
+
+  const symbolArray = [ ...candles ];
+  symbolArray[Symbol("hidden")] = true;
+  assert.throws(() => calculateStochastic({ candles: symbolArray }), e => e.code === "INVALID_STOCHASTIC_SERIES");
+});
