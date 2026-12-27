@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import A1RobotWidget, { type WidgetVariant } from "../components/A1RobotWidget";
-import { clearMemory, loadMemory, memorySummary, saveMemory, type A1Memory } from "../lib/a1-memory";
+import { clearMemory, loadMemory, saveMemory, type A1Memory } from "../lib/a1-memory";
 import { createChatRequestBody } from "../lib/chat-request.mjs";
 import NoteWorkspace, { type NoteTopBarActions } from "../components/NoteWorkspace";
 
