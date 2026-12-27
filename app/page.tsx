@@ -50,8 +50,8 @@ export default function Home(){
   }catch(e){setMessages(cur=>[...cur,{id:crypto.randomUUID(),role:"assistant",content:"⚠️ "+(e instanceof Error?e.message:"ချိတ်ဆက်မှု မအောင်မြင်ပါ။"),createdAt:Date.now()}])}
   finally{setBusy(false)}
  }
- function updateMemory(patch:A1Memory){const next={...memory,...patch};setMemory(next);saveMemory(next)}
- async function clearAllMemory(){if(!await askConfirm("A1 မှတ်ထားတဲ့ personal preferences တွေကို ဖျက်မလား?"))return;clearMemory();setMemory({})}
+ function updateMemory(patch:A1Memory){const next={...memory,...patch};if(!saveMemory(next)){showNotice("Preference ကို browser ထဲမှာ သိမ်းမရပါ။ Storage permission သို့မဟုတ် နေရာလွတ်ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။");return}setMemory(next)}
+ async function clearAllMemory(){if(!await askConfirm("A1 မှတ်ထားတဲ့ personal preferences တွေကို ဖျက်မလား?"))return;if(!clearMemory()){showNotice("Preference များကို browser storage မှ ဖျက်မရပါ။ Browser storage permission ကို စစ်ဆေးပါ။");return}setMemory({});showNotice("သိမ်းထားသော personal preferences များကို ဖျက်ပြီးပါပြီ။")}
  async function clearChat(){if(!await askConfirm("Conversation ကို ဖျက်မလား?"))return;setMessages(starter);setSessionId("");localStorage.removeItem("a1-messages");localStorage.removeItem("a1-session-id")}
  function focusAssistant(){setA1Visible(true);setTab("chat");setTimeout(()=>inputRef.current?.focus(),40);bottomRef.current?.scrollIntoView({behavior:"smooth"})}
  function startVoice(){
