@@ -58,3 +58,21 @@ test("different seeds can produce different paths and trace documents methodolog
   assert.equal(a.quantileMethod, "nearest-rank: sorted[ceil(p*n)-1]");
 });
 
+
+test("rejects hostile top-level getters without executing them", () => {
+  let executed = false;
+  const input = { ...base };
+  Object.defineProperty(input, "winRatePercent", { enumerable: true, get() { executed = true; return 50; } });
+  assert.throws(() => simulateTradingStrategyRisk(input), /data properties/);
+  assert.equal(executed, false);
+});
+
+test("rejects symbol, non-enumerable, and unknown top-level properties", () => {
+  const symbolInput = { ...base };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => simulateTradingStrategyRisk(symbolInput), /symbol/);
+  const hiddenInput = { ...base };
+  Object.defineProperty(hiddenInput, "hidden", { value: true });
+  assert.throws(() => simulateTradingStrategyRisk(hiddenInput), /enumerable/);
+  assert.throws(() => simulateTradingStrategyRisk({ ...base, extra: true }), /Unexpected/);
+});
