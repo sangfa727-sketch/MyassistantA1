@@ -1,4 +1,4 @@
-name: Note Browser E2E
+name: Browser E2E
 
 on:
   pull_request:
@@ -10,6 +10,8 @@ on:
       - "lib/note-fallback.*"
       - "lib/idb-transaction.*"
       - "lib/note-import-validation.*"
+      - "lib/auth/**"
+      - "proxy.ts"
       - "tests/note-fallback.test.mjs"
       - "tests/idb-transaction.test.mjs"
       - "tests/note-import-validation.test.mjs"
@@ -26,6 +28,8 @@ on:
       - "lib/note-fallback.*"
       - "lib/idb-transaction.*"
       - "lib/note-import-validation.*"
+      - "lib/auth/**"
+      - "proxy.ts"
       - "tests/note-fallback.test.mjs"
       - "tests/idb-transaction.test.mjs"
       - "tests/note-import-validation.test.mjs"
@@ -38,7 +42,7 @@ permissions:
   contents: read
 
 jobs:
-  note-browser-e2e:
+  browser-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -55,6 +59,9 @@ jobs:
         run: npm ci
 
       - name: Build application
+        env:
+          NEON_AUTH_BASE_URL: https://ep-nameless-flower-b49a6z69.neonauth.c-6.us-east-2.aws.neon.tech/neondb/auth
+          NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-secret-32-bytes-minimum
         run: npm run build
 
       - name: Install temporary Playwright runner (do not modify lockfile)
@@ -64,6 +71,9 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Start application
+        env:
+          NEON_AUTH_BASE_URL: https://ep-nameless-flower-b49a6z69.neonauth.c-6.us-east-2.aws.neon.tech/neondb/auth
+          NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-secret-32-bytes-minimum
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/a1-next.log 2>&1 &
           for attempt in $(seq 1 60); do
@@ -75,5 +85,5 @@ jobs:
           cat /tmp/a1-next.log
           exit 1
 
-      - name: Run real-browser IndexedDB E2E
-        run: npx playwright test tests/browser/note-storage.spec.mjs --workers=1 --reporter=line
+      - name: Run real-browser IndexedDB and Auth UI E2E
+        run: npx playwright test tests/browser/note-storage.spec.mjs tests/browser/auth-ui.spec.mjs --workers=1 --reporter=line
