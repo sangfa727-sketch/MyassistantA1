@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("sign-in screen exposes email and password controls", async ({ page }) => {
-  await page.goto("/auth/sign-in");
+  await page.goto("http://127.0.0.1:3000/auth/sign-in");
   await expect(page.getByRole("heading", { name: "A1 အကောင့်ဝင်ရန်" })).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("စကားဝှက်")).toBeVisible();
@@ -9,7 +9,7 @@ test("sign-in screen exposes email and password controls", async ({ page }) => {
 });
 
 test("sign-up screen requires a name, email and minimum-length password", async ({ page }) => {
-  await page.goto("/auth/sign-up");
+  await page.goto("http://127.0.0.1:3000/auth/sign-up");
   await expect(page.getByLabel("အမည်")).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   const password = page.getByLabel("စကားဝှက်");
@@ -18,7 +18,7 @@ test("sign-up screen requires a name, email and minimum-length password", async 
 });
 
 test("forgot-password starts with email only and does not expose a token OTP field", async ({ page }) => {
-  await page.goto("/auth/forgot-password");
+  await page.goto("http://127.0.0.1:3000/auth/forgot-password");
   await expect(page.getByRole("heading", { name: "စကားဝှက်ပြန်သတ်မှတ်ရန်" })).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("၆ လုံး Email OTP")).toHaveCount(0);
@@ -26,7 +26,7 @@ test("forgot-password starts with email only and does not expose a token OTP fie
 });
 
 test("token reset screen uses token URL and password confirmation, not an OTP field", async ({ page }) => {
-  await page.goto("/auth/reset-password?token=expired-test-token");
+  await page.goto("http://127.0.0.1:3000/auth/reset-password?token=expired-test-token");
   await expect(page.getByRole("heading", { name: "စကားဝှက်အသစ်ထားရန်" })).toBeVisible();
   await expect(page.getByLabel("၆ လုံး Email OTP")).toHaveCount(0);
   await expect(page.getByLabel("စကားဝှက်အသစ်")).toBeVisible();
