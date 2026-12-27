@@ -35,6 +35,27 @@ test("evaluation runner records errors without aborting remaining cases", () => 
   assert.equal(report.results[0].error.code, "FIXTURE_ERROR");
 });
 
+
+test("evaluation runner isolates fixture inputs from adapter mutation", () => {
+  const mutableSuite = {
+    id: "mutation.guard",
+    version: "1.0.0",
+    cases: [{ id: "mutate", input: { nested: { value: 1 } }, expected: { nested: { value: 1 } } }]
+  };
+  const report = runEvaluationSuite(mutableSuite, input => {
+    input.nested.value = 2;
+    return { nested: { value: 1 } };
+  });
+  assert.equal(report.results[0].status, "passed");
+  assert.equal(mutableSuite.cases[0].input.nested.value, 1);
+});
+
+test("evaluation runner rejects async adapters as errors", () => {
+  const report = runEvaluationSuite(suite, async () => "3.50");
+  assert.equal(report.summary.errors, 2);
+  assert.match(report.results[0].error.message, /synchronous/);
+});
+
 test("suite validation rejects accessors and unsupported properties", () => {
   const hostile = { id: "safe", version: "1.0.0", cases: [] };
   Object.defineProperty(hostile, "extra", { enumerable: true, value: true });
