@@ -44,3 +44,38 @@ test("Bollinger bands reject malformed, sparse, overlong and unsafe-precision in
   assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, multiplier: "1.0000001" }), { code: "INVALID_BOLLINGER_OPTION_SCALE" });
   assert.throws(() => calculateBollingerBands({ closes: ["1", "2"], period: 2, squeezeThreshold: "0.8000001" }), { code: "INVALID_BOLLINGER_OPTION_SCALE" });
 });
+
+
+test("Bollinger rejects hostile top-level getters without executing them", () => {
+  let executed = false;
+  const input = { closes: ["1", "2", "3"], period: 3 };
+  Object.defineProperty(input, "closes", { enumerable: true, get() { executed = true; return ["1", "2", "3"]; } });
+  assert.throws(() => calculateBollingerBands(input), { code: "INVALID_BOLLINGER_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("Bollinger rejects symbol and hidden properties on the input envelope", () => {
+  const symbolInput = { closes: ["1", "2", "3"], period: 3 };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateBollingerBands(symbolInput), { code: "INVALID_BOLLINGER_INPUT" });
+
+  const hiddenInput = { closes: ["1", "2", "3"], period: 3 };
+  Object.defineProperty(hiddenInput, "hidden", { value: true });
+  assert.throws(() => calculateBollingerBands(hiddenInput), { code: "INVALID_BOLLINGER_INPUT" });
+});
+
+test("Bollinger rejects closing-price array accessors, custom properties and symbols", () => {
+  let executed = false;
+  const accessor = ["1", "2", "3"];
+  Object.defineProperty(accessor, "0", { enumerable: true, get() { executed = true; return "1"; } });
+  assert.throws(() => calculateBollingerBands({ closes: accessor, period: 3 }), { code: "INVALID_BOLLINGER_SERIES" });
+  assert.equal(executed, false);
+
+  const custom = ["1", "2", "3"];
+  custom.extra = true;
+  assert.throws(() => calculateBollingerBands({ closes: custom, period: 3 }), { code: "INVALID_BOLLINGER_SERIES" });
+
+  const symbol = ["1", "2", "3"];
+  Object.defineProperty(symbol, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateBollingerBands({ closes: symbol, period: 3 }), { code: "INVALID_BOLLINGER_SERIES" });
+});
