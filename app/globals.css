@@ -1198,9 +1198,9 @@ html[data-theme="light"] .hr-status button.active.absent{color:#dc2626}
 /* A1 owl accountant companion (exact generated artwork, pose + motion) */
 .a1-owl-stage{position:relative;display:flex;align-items:flex-end;justify-content:center;width:100%;height:100%;min-height:180px;overflow:visible;perspective:600px}
 .a1-owl-motion{display:block;height:90%;transition:transform 2.1s cubic-bezier(.45,.05,.35,1);will-change:transform}
-.a1-owl-body{position:relative;display:block;height:100%;aspect-ratio:.72;animation:owl-life 4.6s ease-in-out infinite;transform-origin:50% 94%}
-.a1-owl-img{position:absolute;inset:0;height:100%;width:100%;object-fit:contain;object-position:50% 100%;pointer-events:none;user-select:none;opacity:0;transform:scale(.965) translateY(6px);transition:opacity .16s ease,transform .3s cubic-bezier(.34,1.4,.64,1)}
-.a1-owl-img.active{opacity:1;transform:scale(1) translateY(0)}
+.a1-owl-body{position:relative;display:block;height:100%;aspect-ratio:1.067;animation:owl-life 4.6s ease-in-out infinite;transform-origin:50% 94%}
+.a1-owl-img{position:absolute;inset:0;height:100%;width:100%;object-fit:contain;object-position:50% 100%;pointer-events:none;user-select:none;opacity:0;visibility:hidden}
+.a1-owl-img.active{opacity:1;visibility:visible}
 .a1-owl-shadow{position:absolute;bottom:1.5%;left:50%;width:42%;height:14px;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(0,0,0,.30),transparent 70%);border-radius:50%;transition:all .4s ease;animation:owl-shadow-breathe 4.6s ease-in-out infinite}
 .shadow-celebrate{width:30%;opacity:.55}
 .shadow-doze{width:46%;opacity:.9}
