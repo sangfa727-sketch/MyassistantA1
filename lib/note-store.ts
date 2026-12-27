@@ -2,6 +2,7 @@
 // Notes stay on this device. This module never sends note data to a server.
 import { DEFAULT_CATEGORIES } from "./note-core.mjs";
 import { readNoteFallback, writeNoteFallback } from "./note-fallback.mjs";
+import { runIdbTransaction } from "./idb-transaction.mjs";
 
 export type NoteVersion = { at: number; title: string; content: string };
 export type Note = {
@@ -62,32 +63,7 @@ function openDb(): Promise<IDBDatabase> {
 async function tx<T>(storeName: string, mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await openDb();
   try {
-    return await new Promise<T>((resolve, reject) => {
-      let transaction: IDBTransaction;
-      let result: T;
-      let request: IDBRequest<T>;
-      let requestSucceeded = false;
-      let settled = false;
-      const fail = (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        reject(error instanceof Error ? error : new Error("Note database transaction failed."));
-      };
-      try {
-        transaction = db.transaction(storeName, mode);
-        request = run(transaction.objectStore(storeName));
-      } catch (error) { fail(error); return; }
-      request.onsuccess = () => { result = request.result; requestSucceeded = true; };
-      request.onerror = () => fail(request.error || new Error("Note database request failed."));
-      transaction.oncomplete = () => {
-        if (settled) return;
-        if (!requestSucceeded) { fail(new Error("Note database transaction completed without a result.")); return; }
-        settled = true;
-        resolve(result);
-      };
-      transaction.onabort = () => fail(transaction.error || new Error("Note database transaction aborted."));
-      transaction.onerror = () => fail(transaction.error || new Error("Note database transaction failed."));
-    });
+    return await runIdbTransaction(db, storeName, mode, (transaction) => run(transaction.objectStore(storeName))) as T;
   } finally { db.close(); }
 }
 
@@ -125,36 +101,12 @@ export async function deleteNoteForever(id: string): Promise<void> {
   // the transaction fails, IndexedDB rolls back the complete deletion.
   const db = await openDb();
   try {
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const fail = (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        reject(error instanceof Error ? error : new Error("Note deletion transaction failed."));
-      };
-      let transaction: IDBTransaction;
-      try {
-        transaction = db.transaction(["attachments", "notes"], "readwrite");
-        const attachments = transaction.objectStore("attachments");
-        const request = attachments.index("noteId").getAll(id);
-        request.onsuccess = () => {
-          try {
-            for (const attachment of request.result as NoteAttachment[]) attachments.delete(attachment.id);
-            transaction.objectStore("notes").delete(id);
-          } catch (error) {
-            try { transaction.abort(); } catch { /* transaction may already be inactive */ }
-            fail(error);
-          }
-        };
-        request.onerror = () => fail(request.error || new Error("Unable to read note attachments for deletion."));
-      } catch (error) { fail(error); return; }
-      transaction.oncomplete = () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      };
-      transaction.onabort = () => fail(transaction.error || new Error("Note deletion transaction aborted."));
-      transaction.onerror = () => fail(transaction.error || new Error("Note deletion transaction failed."));
+    await runIdbTransaction(db, ["attachments", "notes"], "readwrite", (transaction) =>
+      transaction.objectStore("attachments").index("noteId").getAll(id),
+    (records, transaction) => {
+      const attachments = transaction.objectStore("attachments");
+      for (const attachment of records as NoteAttachment[]) attachments.delete(attachment.id);
+      transaction.objectStore("notes").delete(id);
     });
   } finally { db.close(); }
 }
@@ -211,32 +163,14 @@ export async function importNoteBundle(notes: Note[], categories: NoteCategory[]
   }
   const db = await openDb();
   try {
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const fail = (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        reject(error instanceof Error ? error : new Error("Note backup import transaction failed."));
-      };
-      let transaction: IDBTransaction | null = null;
-      try {
-        transaction = db.transaction(["notes", "categories", "attachments"], "readwrite");
-        const noteStore = transaction.objectStore("notes");
-        const categoryStore = transaction.objectStore("categories");
-        const attachmentStore = transaction.objectStore("attachments");
-        for (const note of notes) noteStore.put(note);
-        for (const category of categories) categoryStore.put(category);
-        for (const attachment of attachments) attachmentStore.put(attachment);
-      } catch (error) {
-        try { transaction?.abort(); } catch { /* transaction may not have started */ }
-        fail(error);
-        return;
-      }
-      const activeTransaction = transaction;
-      if (!activeTransaction) return;
-      activeTransaction.oncomplete = () => { if (!settled) { settled = true; resolve(); } };
-      activeTransaction.onabort = () => fail(activeTransaction.error || new Error("Note backup import was rolled back."));
-      activeTransaction.onerror = () => fail(activeTransaction.error || new Error("Note backup import transaction failed."));
+    await runIdbTransaction(db, ["notes", "categories", "attachments"], "readwrite", (transaction) => {
+      const noteStore = transaction.objectStore("notes");
+      const categoryStore = transaction.objectStore("categories");
+      const attachmentStore = transaction.objectStore("attachments");
+      for (const note of notes) noteStore.put(note);
+      for (const category of categories) categoryStore.put(category);
+      for (const attachment of attachments) attachmentStore.put(attachment);
+      return undefined;
     });
   } finally { db.close(); }
 }
