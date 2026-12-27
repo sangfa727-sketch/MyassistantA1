@@ -27,6 +27,9 @@ jobs:
         run: npm test
 
       - name: Build
+        env:
+          NEON_AUTH_BASE_URL: https://ep-nameless-flower-b49a6z69.neonauth.c-6.us-east-2.aws.neon.tech/neondb/auth
+          NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-secret-32-bytes-minimum
         run: npm run build
 
       - name: Neon FX integration tests (reservation development branch only)
