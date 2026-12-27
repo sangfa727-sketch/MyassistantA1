@@ -4,7 +4,7 @@ import { auth } from "./lib/auth/server";
 
 const authProxy = auth.middleware({ loginUrl: "/auth/sign-in" });
 export async function proxy(request: NextRequest) {
-  const response = request.nextUrl.pathname.startsWith("/account/") ? await authProxy(request) : NextResponse.next();
+  const response = request.nextUrl.pathname === "/account" || request.nextUrl.pathname.startsWith("/account/") ? await authProxy(request) : NextResponse.next();
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("X-Frame-Options", "DENY");
