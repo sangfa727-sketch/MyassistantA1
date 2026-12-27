@@ -94,11 +94,15 @@ async function tx<T>(storeName: string, mode: IDBTransactionMode, run: (store: I
 const hasIdb = () => typeof indexedDB !== "undefined";
 type FallbackData = { notes: Note[]; categories: NoteCategory[] };
 
+function fallbackStorage(): Storage {
+  try { return localStorage; }
+  catch (error) { throw new Error("Browser storage is unavailable. Existing notes were left untouched.", { cause: error }); }
+}
 function readFallback(): FallbackData {
-  return readNoteFallback(localStorage, FALLBACK_KEY) as FallbackData;
+  return readNoteFallback(fallbackStorage(), FALLBACK_KEY) as FallbackData;
 }
 function writeFallback(data: FallbackData): void {
-  writeNoteFallback(localStorage, FALLBACK_KEY, data);
+  writeNoteFallback(fallbackStorage(), FALLBACK_KEY, data);
 }
 
 export async function loadNotes(): Promise<Note[]> {
