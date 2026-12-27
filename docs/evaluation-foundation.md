@@ -21,6 +21,13 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Reports retain per-case pass/fail/error evidence and exact/rounding metadata.
 - These fixtures validate selected known cases, not the complete mathematical correctness of every formula or every boundary.
 
+## Memory retrieval and lifecycle evaluation slice
+
+- `memory.retrieval-lifecycle@1.0.0` evaluates scope isolation, type filtering, inclusive confidence thresholds, expiry boundary behavior, returned-record isolation, expiry revision changes, and consolidation provenance boundaries.
+- Expected IDs, revisions, and values are fixed fixtures independent of the memory implementation.
+- The adapter builds isolated in-memory documents only; it does not access browser storage, user accounts, or production records.
+- These seven cases are selected known-answer fixtures, not proof of complete retrieval relevance, ranking quality, privacy, or lifecycle correctness.
+
 ## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
@@ -32,6 +39,6 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 ## Next slices
 
 1. Expand exact-decimal business/accounting suites with boundary, invalid-input, and rounding-mode coverage.
-2. Add memory retrieval, trust-boundary, and lifecycle suites.
+2. Expand memory suites with relevance/ranking, ambiguous queries, competing facts, trust-boundary and adversarial input coverage.
 3. Add reasoning quality rubrics with explicit evidence and human-review labels; do not present subjective scores as objective truth.
 4. Add regression baselines and CI reporting after suite coverage and severity policy are defined.
