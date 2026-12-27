@@ -7,12 +7,12 @@
 // writing while thinking, celebrate when the answer arrives, dozing
 // off when idle, and a hands-behind-back stroll.
 import { useEffect, useRef, useState } from "react";
-import { OWL_BLINK, OWL_CELEBRATE, OWL_DOZE, OWL_IDLE, OWL_WAVE, OWL_WAVE2, OWL_WAVE3, OWL_WRITING } from "./owl-poses";
+import { OWL_BLINK, OWL_CELEBRATE, OWL_DOZE, OWL_IDLE, OWL_WAVE, OWL_WAVE2, OWL_WAVE3, OWL_WALKRIGHT, OWL_WALKLEFT, OWL_WRITING } from "./owl-poses";
 
 export type OwlState = "idle" | "listening" | "thinking" | "speaking";
 type Pose = "idle" | "wave" | "writing" | "celebrate" | "doze" | "stroll";
 
-const POSE_SRC: Record<Exclude<Pose, "stroll"> | "blink" | "wave2" | "wave3", string> = {
+const POSE_SRC: Record<Exclude<Pose, "stroll"> | "blink" | "wave2" | "wave3" | "walkright" | "walkleft", string> = {
   idle: OWL_IDLE,
   blink: OWL_BLINK,
   wave: OWL_WAVE,
@@ -21,6 +21,8 @@ const POSE_SRC: Record<Exclude<Pose, "stroll"> | "blink" | "wave2" | "wave3", st
   writing: OWL_WRITING,
   celebrate: OWL_CELEBRATE,
   doze: OWL_DOZE,
+  walkright: OWL_WALKRIGHT,
+  walkleft: OWL_WALKLEFT,
 };
 
 export default function A1OwlCompanion({ state }: { state: OwlState }) {
@@ -119,7 +121,7 @@ export default function A1OwlCompanion({ state }: { state: OwlState }) {
   const waveFrames = ["wave", "wave2", "wave", "wave3"] as const;
   const active =
     pose === "wave" ? waveFrames[waveFrame]
-    : pose === "stroll" ? "idle"
+    : pose === "stroll" ? (facing === 1 ? "walkright" : "walkleft")
     : pose === "idle" && blinking ? "blink"
     : pose;
   return (
@@ -129,7 +131,7 @@ export default function A1OwlCompanion({ state }: { state: OwlState }) {
       </span>
       <span
         className={`a1-owl-motion owl-${pose} owl-state-${state}`}
-        style={{ transform: `translateX(${pose === "stroll" ? strollX : 0}px) scaleX(${pose === "stroll" ? facing : 1})` }}
+        style={{ transform: `translateX(${pose === "stroll" ? strollX : 0}px)` }}
       >
         <span className="a1-owl-body">
           {(Object.keys(POSE_SRC) as (keyof typeof POSE_SRC)[]).map((key) => (
