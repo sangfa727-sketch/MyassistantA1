@@ -66,3 +66,40 @@ test("MACD rejects non-positive and excessive-scale close prices", () => {
   assert.throws(() => calculateMACD({ closes: ["1", "0", "2", "3"], fastPeriod: 1, slowPeriod: 2, signalPeriod: 2 }), e => e.code === "INVALID_MACD_PRICE");
   assert.throws(() => calculateMACD({ closes: ["1.1234567", "2", "3", "4"], fastPeriod: 1, slowPeriod: 2, signalPeriod: 2 }), e => e.code === "INVALID_MACD_PRICE_SCALE");
 });
+
+
+test("MACD rejects hostile top-level getters without executing them", () => {
+  let executed = false;
+  const input = { closes: trend, fastPeriod: 2, slowPeriod: 3, signalPeriod: 2 };
+  Object.defineProperty(input, "closes", { enumerable: true, get() { executed = true; return trend; } });
+  assert.throws(() => calculateMACD(input), { code: "INVALID_MACD_INPUT" });
+  assert.equal(executed, false);
+});
+
+test("MACD rejects symbol and hidden properties on the input envelope", () => {
+  const symbolInput = { closes: trend, fastPeriod: 2, slowPeriod: 3, signalPeriod: 2 };
+  Object.defineProperty(symbolInput, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateMACD(symbolInput), { code: "INVALID_MACD_INPUT" });
+
+  const hiddenInput = { closes: trend, fastPeriod: 2, slowPeriod: 3, signalPeriod: 2 };
+  Object.defineProperty(hiddenInput, "hidden", { value: true });
+  assert.throws(() => calculateMACD(hiddenInput), { code: "INVALID_MACD_INPUT" });
+});
+
+test("MACD rejects closing-price array accessors without executing them", () => {
+  let executed = false;
+  const accessor = ["1", "2", "3", "4"];
+  Object.defineProperty(accessor, "0", { enumerable: true, get() { executed = true; return "1"; } });
+  assert.throws(() => calculateMACD({ closes: accessor, fastPeriod: 1, slowPeriod: 2, signalPeriod: 2 }), { code: "INVALID_MACD_SERIES" });
+  assert.equal(executed, false);
+});
+
+test("MACD rejects custom and symbol properties on closing-price arrays", () => {
+  const custom = ["1", "2", "3", "4"];
+  custom.extra = true;
+  assert.throws(() => calculateMACD({ closes: custom, fastPeriod: 1, slowPeriod: 2, signalPeriod: 2 }), { code: "INVALID_MACD_SERIES" });
+
+  const symbol = ["1", "2", "3", "4"];
+  Object.defineProperty(symbol, Symbol("hidden"), { value: true });
+  assert.throws(() => calculateMACD({ closes: symbol, fastPeriod: 1, slowPeriod: 2, signalPeriod: 2 }), { code: "INVALID_MACD_SERIES" });
+});
