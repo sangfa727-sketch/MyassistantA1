@@ -121,10 +121,42 @@ export async function deleteNoteForever(id: string): Promise<void> {
   if (!hasIdb()) {
     const data = readFallback(); data.notes = data.notes.filter((note) => note.id !== id); writeFallback(data); return;
   }
-  // Remove attachments first; retain the note if any attachment deletion fails.
-  const attachments = await loadAttachments(id);
-  for (const attachment of attachments) await deleteAttachment(attachment.id);
-  await tx("notes", "readwrite", (store) => store.delete(id));
+  // Delete the note and all its attachments atomically. If any request or
+  // the transaction fails, IndexedDB rolls back the complete deletion.
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(error instanceof Error ? error : new Error("Note deletion transaction failed."));
+      };
+      let transaction: IDBTransaction;
+      try {
+        transaction = db.transaction(["attachments", "notes"], "readwrite");
+        const attachments = transaction.objectStore("attachments");
+        const request = attachments.index("noteId").getAll(id);
+        request.onsuccess = () => {
+          try {
+            for (const attachment of request.result as NoteAttachment[]) attachments.delete(attachment.id);
+            transaction.objectStore("notes").delete(id);
+          } catch (error) {
+            try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+            fail(error);
+          }
+        };
+        request.onerror = () => fail(request.error || new Error("Unable to read note attachments for deletion."));
+      } catch (error) { fail(error); return; }
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      transaction.onabort = () => fail(transaction.error || new Error("Note deletion transaction aborted."));
+      transaction.onerror = () => fail(transaction.error || new Error("Note deletion transaction failed."));
+    });
+  } finally { db.close(); }
 }
 export async function loadCategories(): Promise<NoteCategory[]> {
   let categories = hasIdb()
