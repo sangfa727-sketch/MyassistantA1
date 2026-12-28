@@ -52,6 +52,7 @@ test("enforces inclusive start and exclusive expiry boundaries", () => {
   assert.equal(evaluateActorTenantScope(identity(), membership({ validUntil: now }), scope(), now).status, "membership_outside_validity_window");
   assert.equal(evaluateActorTenantScope(identity({ expiresAt: now }), membership(), scope(), now).status, "identity_expired");
   assert.equal(evaluateActorTenantScope(identity({ issuedAt: "2026-12-28T10:06:00Z", authenticatedAt: "2026-12-28T10:06:00Z" }), membership(), scope(), now).status, "identity_not_yet_valid");
+  assert.equal(evaluateActorTenantScope(identity({ authenticatedAt: "2026-12-28T10:06:00Z" }), membership(), scope(), now).status, "identity_authentication_in_future");
 });
 
 test("validates identity and membership time windows and bounded token lifetime", () => {
