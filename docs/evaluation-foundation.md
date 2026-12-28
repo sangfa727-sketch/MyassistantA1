@@ -71,7 +71,6 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - The suite evaluates the pure scheduling proposal only. It does not execute tasks, invoke tools, persist workflow state, authenticate actors or tenants, authorize actions, reserve resources, or prove concurrency safety.
 - These fixtures are selected known-answer coverage, not proof of complete scheduler correctness. Distributed locking, worker leases, retries, timeout, cancellation, recovery, fairness, and production authorization remain separate runtime design work.
 
-
 ## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
@@ -79,7 +78,6 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Do not use aggregate pass rate alone as a release gate; critical cases and severity-weighted failures must remain visible.
 - Evaluation fixtures must be versioned and reviewed. Never place secrets or real customer data in fixtures.
 - No production database, auth, hosting, or user data changes are part of this foundation.
-
 
 ## Next slices
 
