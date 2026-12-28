@@ -51,6 +51,22 @@ const cases = [
     }
   },
   {
+    id: "shan_script_trade_intent_known_vocabulary",
+    intent: intent({
+      intent: "business_analysis",
+      summary: "ၵႃႉၶၢႆ",
+      entities: [{ type: "business_task", value: "ၵူၼ်းၶၢႆၶူဝ်း" }]
+    }),
+    output: {
+      version: 1, status: "ready", summary: "ၵႃႉၶၢႆ",
+      tasks: [
+        task("collect-sales", "ၵူၼ်းၶၢႆၶူဝ်း", "ရောင်းဝယ်မှုဆိုင်ရာ ပေးထားသော အချက်အလက်များကို စုစည်းပါ။", [], ["ရောင်းကုန်စာရင်း", "ရောင်းဈေး"], ["ရောင်းဝယ်မှုအချက်အလက်"]),
+        task("review-trade", "ၵႃႉၶၢႆ", "ပေးထားသော အချက်အလက်များကို အခြေခံ၍ ရောင်းဝယ်မှုကို သုံးသပ်ပါ။", ["collect-sales"], ["ရောင်းဝယ်မှုအချက်အလက်"], ["ရောင်းဝယ်မှုသုံးသပ်ချက်"])
+      ],
+      missingInformation: [], clarificationQuestion: null
+    }
+  },
+  {
     id: "clarification_when_period_is_missing",
     intent: intent({ intent: "recordkeeping", summary: "စီးပွားရေးစာရင်းကို စစ်ဆေးရန်။" }),
     output: {
