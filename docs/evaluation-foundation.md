@@ -35,6 +35,13 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Scores and matched terms are returned as evidence; records remain isolated copies and filtering delegates to the validated memory retrieval boundary.
 - Eight fixed known-answer cases are selected coverage, not proof of production relevance quality. Human relevance judgments and adversarial query suites remain future work.
 
+## Memory ambiguity and competing-facts evaluation slice
+
+- `memory.ambiguity-conflicts@1.0.0` evaluates retention of multiple matching alternatives, competing values, confidence ordering, update-time tie-breaking, stable ID tie-breaking, and scope isolation.
+- The lexical ranker orders candidates; it does not establish which conflicting fact is true, current, authorized, or safe to act on.
+- Evaluation verifies that alternatives remain visible and that retrieval does not silently rewrite or consolidate competing facts.
+- Six fixed known-answer cases are selected coverage only. Human adjudication, provenance-aware conflict policy, trust-boundary attacks, and adversarial query coverage remain separate work.
+
 ## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
@@ -46,6 +53,6 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 ## Next slices
 
 1. Expand exact-decimal business/accounting suites with boundary, invalid-input, and rounding-mode coverage.
-2. Expand memory relevance with ambiguous queries, competing facts, trust-boundary and adversarial input coverage; assess semantic retrieval separately.
+2. Add trust-boundary and adversarial query/retrieval coverage; assess semantic retrieval separately.
 3. Add reasoning quality rubrics with explicit evidence and human-review labels; do not present subjective scores as objective truth.
 4. Add regression baselines and CI reporting after suite coverage and severity policy are defined.
