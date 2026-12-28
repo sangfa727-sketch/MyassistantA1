@@ -94,7 +94,7 @@ This is the first contract slice of Task Planning & Decomposition. It does not y
 
 ## Task-plan generation evaluation
 
-- `tests/task-plan-generation-evaluation.test.mjs` adds independently declared known-answer plans for English supplier comparison, Burmese inventory planning, and clarification when a required period is missing.
+- `tests/task-plan-generation-evaluation.test.mjs` adds independently declared known-answer plans for English supplier comparison, Burmese inventory planning, Shan-script trade vocabulary, Simplified Chinese inventory/reorder planning, Thai sales/cost analysis, and clarification when a required period is missing.
 - Tests verify exact generated plan structure, dependency chains, parallel prerequisites, and that clarification produces no guessed tasks.
 - Adversarial output cases reject unknown dependencies, dependency cycles, extra execution-authority fields, and task-bearing clarification responses.
 - Clarification/unsupported intent is rejected before the generator callback is invoked.
@@ -103,3 +103,5 @@ This is the first contract slice of Task Planning & Decomposition. It does not y
 
 - Adds a Shan-script trade/business fixture using the dictionary-attested terms `ၵႃႉၶၢႆ` (trade/sell/exchange goods) and `ၵူၼ်းၶၢႆၶူဝ်း` (seller of goods). The fixture exercises Unicode preservation and the task-plan contract; surrounding descriptions remain Burmese because full Shan sentence quality has not been independently validated.
 - Shan coverage is an initial vocabulary/script smoke test, not a claim of fluent Shan understanding. Regional variety, grammar, natural phrasing, and additional business vocabulary require review by native Shan speakers before production-quality language support is claimed.
+- Adds a Simplified Chinese inventory/replenishment fixture and a Thai sales/cost-analysis fixture. These deterministic fixtures check that CJK and Thai Unicode text survives the adapter and strict task-plan contract with independently declared expected outputs.
+- Chinese and Thai coverage here is fixture-level contract/Unicode coverage, not live translation or semantic-understanding validation. Naturalness, regional vocabulary, and task correctness require independent native-speaker review before production-quality language support is claimed.
