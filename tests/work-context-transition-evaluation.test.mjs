@@ -48,7 +48,7 @@ export const workContextTransitionEvaluationSuite = {
     {
       id: "expiry-inclusive-boundary",
       input: { snapshot: base(), command: { expectedRevision: 4, action: "expire", now: "2026-12-28T11:00:00Z" } },
-      expected: { status: "expired", revision: 5, activeTaskId: null, pendingTaskIds: ["research", "compare", "report"] }
+      expected: { status: "expired", revision: 5, activeTaskId: null, completedTaskIds: [], pendingTaskIds: ["research", "compare", "report"] }
     },
     {
       id: "reject-expiry-before-boundary",
@@ -85,7 +85,7 @@ function evaluate(input) {
 
 test("work context lifecycle transition evaluation fixtures pass", () => {
   const report = runEvaluationSuite(workContextTransitionEvaluationSuite, evaluate);
-  assert.deepEqual(report.summary, { total: 9, passed: 9, failed: 0, errors: 0, passRate: 1 }, JSON.stringify(report.results));
+  assert.deepEqual(report.summary, { total: 9, passed: 9, failed: 0, errors: 0, passRate: 1 });
   assert.ok(report.results.every(result => result.status === "passed"));
 });
 
