@@ -112,7 +112,7 @@ test("rejects inconsistent clarification state and empty ready plans", () => {
     missingInformation: ["date"],
     clarificationQuestion: null
   };
-  assert.throws(() => validateTaskPlan(noQuestion), /require missing information and one question/);
+  assert.throws(() => validateTaskPlan(noQuestion), /require missing information, one question, and no tasks/);
 });
 
 test("rejects oversized task collections and invalid task fields", () => {
