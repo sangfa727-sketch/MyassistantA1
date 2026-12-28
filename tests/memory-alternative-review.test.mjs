@@ -44,6 +44,9 @@ test("groups NFKC/case/whitespace-equivalent values but preserves original evide
   assert.equal(result.distinctValueCount, 1);
   assert.equal(result.alternatives[0].records.length, 2);
   assert.equal(result.alternatives[0].records[0].value, "  ＴＥＡ  ");
+  const reversed = reviewMemoryAlternatives(doc, ["two", "one"], { now: "2026-01-04T00:00:00.000Z" });
+  assert.equal(reversed.alternatives[0].value, result.alternatives[0].value);
+  assert.deepEqual(reversed.alternatives[0].records.map((record) => record.id), ["one", "two"]);
 });
 
 test("does not allow candidates outside requested scope or expired candidates", () => {
