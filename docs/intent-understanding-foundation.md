@@ -32,6 +32,14 @@ The provider-neutral adapter builds a bounded prompt, passes the request as JSON
 
 This phase does not implement a production model provider, multilingual quality guarantees, semantic understanding guarantees, task decomposition, capability discovery, permission decisions, workflow orchestration, or persistent context. Existing chat and planner behavior remains unchanged.
 
+## Intent adapter contract evaluation
+
+- `tests/intent-understanding-evaluation.test.mjs` adds eight deterministic fixtures spanning Burmese and English inputs, calculation, business analysis, recordkeeping, research, ambiguity/clarification, unsupported capability, and instruction-like user content.
+- Each fixture verifies JSON request delimiting, one generator invocation, strict output validation, and expected `status` / `intent` / missing-information envelope.
+- These fixtures use a deterministic fake generator. They validate adapter and contract behavior only; they do **not** measure live-model semantic accuracy, translation quality, prompt-injection resistance, or confidence calibration.
+- Confidence is intentionally not used as an accuracy oracle. A future model-backed evaluation must record model/provider/version, use independently reviewed expected labels, include human adjudication for ambiguous cases, and report per-language/per-risk failures rather than only aggregate pass rate.
+- No live model, network, tools, business action, or user data is invoked by this suite.
+
 ## Verification
 
 `tests/intent-contract.test.mjs` covers valid envelopes, including clarification when the intent is unknown, unsupported intents, enum/confidence validation, unknown keys, collection bounds, text normalization, accessor rejection without getter execution, sparse arrays, and output isolation. `tests/intent-adapter.test.mjs` covers bounded prompt construction, JSON data delimiting, one-call generator behavior, malformed output rejection, schema enforcement, and provider-error propagation.
