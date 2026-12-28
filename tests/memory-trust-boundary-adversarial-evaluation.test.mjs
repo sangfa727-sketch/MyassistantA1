@@ -119,7 +119,7 @@ function evaluate(input, caseId) {
 test("memory trust-boundary adversarial evaluation fixtures pass", () => {
   const report = runEvaluationSuite(
     memoryTrustBoundaryEvaluationSuite,
-    (input, context) => evaluate(input, context.caseId)
+    (input, caseId) => evaluate(input, caseId)
   );
   assert.deepEqual(report.summary, {
     total: 6, passed: 6, failed: 0, errors: 0, passRate: 1
