@@ -79,3 +79,66 @@ test("next step keeps human at gates, autonomous inside build", () => {
   assert.equal(nextCodingStep({ phase: "deploy" }).needsHuman, true);
   assert.ok(ESCALATION_CONDITIONS.length >= 8);
 });
+
+import {
+  canAutoMerge,
+  delegationStatus,
+  isWithinDelegation,
+  validateDelegationGrant,
+} from "../lib/coding-foundation/process.mjs";
+
+const hrGrant = {
+  sector: "HR management",
+  scope: ["hr"],
+  completionCriteria: "attendance, leave, payroll screens working end to end with tests green",
+  grantedBy: "user",
+  autoMerge: true,
+  autoDeploy: false,
+};
+const fullAudit = Object.fromEntries(SLICE_AUDIT_DIMENSIONS.map((d) => [d.id, "pass"]));
+
+test("delegation grant must be scoped with completion criteria", () => {
+  assert.deepEqual(validateDelegationGrant(hrGrant), []);
+  assert.ok(validateDelegationGrant({ sector: "HR" }).length >= 3);
+});
+
+test("delegated sector auto-merges without repeated approval", () => {
+  const slice = { id: "hr-attendance", area: "hr/attendance", state: "auditing" };
+  assert.deepEqual(
+    canAutoMerge(hrGrant, slice, fullAudit, { testsPass: true, ciPass: true }),
+    { allowed: true, reason: "delegated sector, audit passed, tests and CI green" },
+  );
+  // Outside the sector, incomplete audit, or red tests still stop the merge.
+  assert.equal(canAutoMerge(hrGrant, { area: "pos/checkout" }, fullAudit, { testsPass: true, ciPass: true }).allowed, false);
+  assert.equal(canAutoMerge(hrGrant, slice, { function: "pass" }, { testsPass: true, ciPass: true }).allowed, false);
+  assert.equal(canAutoMerge(hrGrant, slice, fullAudit, { testsPass: false, ciPass: true }).allowed, false);
+  assert.equal(canAutoMerge({ ...hrGrant, autoMerge: false }, slice, fullAudit, { testsPass: true, ciPass: true }).allowed, false);
+});
+
+test("hard exclusions can never be delegated", () => {
+  assert.equal(isWithinDelegation(hrGrant, { area: "hr/payroll" }), true);
+  assert.equal(isWithinDelegation(hrGrant, { area: "hr/payroll", destructive: true }), false);
+  assert.equal(isWithinDelegation(hrGrant, { area: "hr/payroll", spendsMoney: true }), false);
+  assert.equal(isWithinDelegation(hrGrant, { area: "hr/payroll", handlesSecrets: true }), false);
+  assert.equal(isWithinDelegation(hrGrant, { area: "hr/payroll", widensScope: true }), false);
+  assert.equal(isWithinDelegation(hrGrant, { area: "inventory" }), false);
+});
+
+test("delegated work runs to completion, escalating only when blocked", () => {
+  assert.equal(
+    delegationStatus(hrGrant, { slices: [{ id: "a", state: "testing" }] }).state,
+    "working",
+  );
+  assert.equal(
+    delegationStatus(hrGrant, { slices: [{ id: "a", state: "blocked" }] }).state,
+    "escalate",
+  );
+  assert.equal(
+    delegationStatus(hrGrant, {
+      slices: [{ id: "a", state: "done" }],
+      integrationVerified: true,
+      completionCriteriaMet: true,
+    }).state,
+    "complete",
+  );
+});
