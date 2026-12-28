@@ -119,10 +119,10 @@ test("phrase bonus requires contiguous token boundaries and order", () => {
     baseRecord("reversed", "purchase stock record")
   ]);
   const results = rankMemoryRecords(document, "stock purchase", { now });
-  assert.deepEqual(results.map((record) => record.id), ["exact", "substring", "reversed"]);
+  assert.deepEqual(results.map((record) => record.id), ["exact", "reversed", "substring"]);
   assert.equal(results[0].score, 1);
   assert.equal(results[1].score, 0.7);
-  assert.equal(results[2].score, 0.7);
+  assert.equal(results[2].score, 0.35);
 });
 
 test("ranking results do not expose mutable references to stored records", () => {
