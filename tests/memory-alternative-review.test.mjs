@@ -67,3 +67,28 @@ test("rejects empty, duplicate, malformed, and oversized candidate lists", () =>
     assert.throws(() => reviewMemoryAlternatives(doc, ids, { now: "2026-01-04T00:00:00.000Z" }));
   }
 });
+
+test("rejects cross-scope candidates and candidate ID accessors without executing them", () => {
+  const doc = makeDocument([
+    { id: "shop-a", value: "price 100" },
+    { id: "shop-b", value: "price 900", scope: { kind: "business", key: "shop-b" } }
+  ]);
+  assert.throws(() => reviewMemoryAlternatives(doc, ["shop-a", "shop-b"], {
+    now: "2026-01-04T00:00:00.000Z"
+  }), /same memory type and scope/);
+
+  let invoked = false;
+  const hostile = [];
+  Object.defineProperty(hostile, "0", {
+    enumerable: true,
+    get() {
+      invoked = true;
+      return "shop-a";
+    }
+  });
+  hostile.length = 1;
+  assert.throws(() => reviewMemoryAlternatives(doc, hostile, {
+    now: "2026-01-04T00:00:00.000Z"
+  }), /data array/);
+  assert.equal(invoked, false);
+});
