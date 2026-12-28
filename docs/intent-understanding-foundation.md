@@ -161,6 +161,7 @@ This is not semantic task-to-tool matching. A shared intent label does not prove
 - `validatePermissionRequest` defines a bounded request envelope binding an actor and tenant to one task, capability, effect class, resource identity, and SHA-256 digest of the exact action payload. The request has a bounded UTC validity window.
 - `validateApprovalRecord` validates a decision record carrying the same action-binding fields, a decision, an approver identity, and its own validity window.
 - `evaluateApprovalBinding` checks exact request/approval correspondence, request and approval expiry, denial, and independent approver separation for elevated confirmation. It returns evidence-matching status only.
+- Approval decision timestamps must not predate the permission request; this chronology check is covered by a regression case.
 - Read-only requests use `approvalLevel: none`; write/external actions require an approval level; financial and destructive actions require elevated confirmation.
 - An approval cannot be replayed for a different actor, tenant, task, capability, resource, effect, or payload digest. Changing even one action parameter must produce a new digest and approval.
 
