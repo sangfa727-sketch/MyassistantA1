@@ -56,6 +56,7 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Distinct values produce `multiple_alternatives`, require review, and deliberately return no selected winner. Provenance labels and confidence are evidence, not authenticated authority or proof of truth.
 - This is an alternative-review primitive, not semantic topic detection, conflict adjudication, or automated conflict resolution.
 
+
 ## Work-context lifecycle transition evaluation slice
 
 - `work-context.lifecycle-transitions@1.0.0` evaluates active-task completion and deterministic advancement, final-task completion, pause/resume preservation, stale-revision conflict reporting, expiry boundary behavior, and rejection of invalid transitions.
