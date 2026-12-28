@@ -112,7 +112,7 @@ test("rejects inconsistent clarification state and empty ready plans", () => {
     missingInformation: ["date"],
     clarificationQuestion: null
   };
-  assert.throws(() => validateTaskPlan(noQuestion), /require missing information and one question/);
+  assert.throws(() => validateTaskPlan(noQuestion), /require missing information, one question, and no tasks/);
 });
 
 test("rejects oversized task collections and invalid task fields", () => {
@@ -130,4 +130,17 @@ test("rejects oversized task collections and invalid task fields", () => {
   const invalid = readyPlan();
   invalid.tasks[0].unexpected = "not allowed";
   assert.throws(() => validateTaskPlan(invalid), /unsupported field/);
+});
+
+
+test("rejects task-bearing clarification plans instead of accepting guessed work", () => {
+  const clarification = {
+    version: 1,
+    status: "needs_clarification",
+    summary: "A required period is missing.",
+    tasks: [readyPlan().tasks[0]],
+    missingInformation: ["target_period"],
+    clarificationQuestion: "Which period should be reviewed?"
+  };
+  assert.throws(() => validateTaskPlan(clarification), /no tasks/);
 });
