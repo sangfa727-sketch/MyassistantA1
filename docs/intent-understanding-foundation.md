@@ -175,3 +175,26 @@ This is not semantic task-to-tool matching. A shared intent label does not prove
 ## Verification
 
 `tests/permission-approval-contract.test.mjs` covers action binding, tenant/actor/task/capability/resource/payload mismatch, effect-to-approval requirements, elevated approver separation, denial, expiry, malformed digests, unknown fields, accessor rejection without getter execution, and output isolation.
+
+
+# Context & State Management Foundation — Phase 5 (first slice)
+
+## Work-context snapshot contract
+
+- `validateWorkContext` defines a version-1, bounded snapshot linking one actor, tenant, session, conversation, and task set.
+- Each snapshot carries a monotonic revision field, lifecycle status, UTC creation/update/expiry timestamps, a bounded summary, and task progress lists.
+- Task IDs must be unique and bounded. Completed and pending IDs must partition the declared task set; an active task must be pending.
+- Lifecycle invariants distinguish active, paused, completed, and expired snapshots. Completed snapshots must have no pending tasks and must mark every task complete.
+- Validation returns fresh normalized data and rejects unknown keys, accessors, sparse arrays, invalid timestamps, malformed IDs, inconsistent task state, and oversized collections.
+
+## Trust boundary and explicit non-goals
+
+- Actor, tenant, session, and conversation identifiers are untrusted scope claims. A future server integration must derive actor/tenant identity from authenticated server-side state and enforce ownership before reading or writing snapshots.
+- The contract does not persist context, authenticate identity, enforce tenant isolation, resolve concurrent revisions, perform state transitions, recover sessions, or execute tasks.
+- Revision is a caller-provided version marker only; compare-and-swap persistence and stale-write rejection are future work.
+- Summary text is opaque context data, not trusted instructions, policy, approval, or execution authority.
+- No database, auth, API route, browser storage, production data, or external side effect is changed by this slice.
+
+## Verification
+
+`tests/work-context-contract.test.mjs` covers normalization/isolation, strict fields and accessor rejection, identity/revision/timestamp bounds, task-set partitioning, lifecycle invariants, expired snapshots, and Burmese/Shan/Chinese/Thai Unicode preservation. These deterministic tests validate the contract only; they do not prove runtime context correctness or tenant isolation.
