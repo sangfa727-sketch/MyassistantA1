@@ -90,3 +90,13 @@ This is the first contract slice of Task Planning & Decomposition. It does not y
 - Prompt data is explicitly untrusted. The adapter does not select a provider, perform network requests, inspect tools/capabilities, schedule or execute tasks, grant permissions, or modify business records.
 - `tests/task-plan-adapter.test.mjs` covers prompt delimiting, bounds, exactly-once generation, strict schema validation, clarification/unsupported gating, malformed output, and provider failure propagation.
 - These tests validate adapter behavior with deterministic fake generators; they do not establish live-model planning quality or prompt-injection immunity.
+
+
+## Task-plan generation evaluation
+
+- `tests/task-plan-generation-evaluation.test.mjs` adds independently declared known-answer plans for English supplier comparison, Burmese inventory planning, and clarification when a required period is missing.
+- Tests verify exact generated plan structure, dependency chains, parallel prerequisites, and that clarification produces no guessed tasks.
+- Adversarial output cases reject unknown dependencies, dependency cycles, extra execution-authority fields, and task-bearing clarification responses.
+- Clarification/unsupported intent is rejected before the generator callback is invoked.
+- All cases use deterministic fake generators. This measures adapter-to-contract behavior against fixed fixtures; it does **not** establish live-model planning quality, optimal decomposition, semantic accuracy, or full prompt-injection resistance.
+- No production provider, network, tool execution, scheduler, permission grant, business action, or user data is involved.
