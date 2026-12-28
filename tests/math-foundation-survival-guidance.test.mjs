@@ -43,3 +43,12 @@ test("priorities: bleeding first, food last; STOP protocol exists", () => {
   assert.match(result.priorities[result.priorities.length - 1], /food last/);
   assert.equal(STOP_PROTOCOL.length, 4);
 });
+
+import { contextSafetyGuidance } from "../lib/math-foundation/survival-guidance.mjs";
+
+test("context reverses rules: fire signals in wilderness, never in conflict", () => {
+  assert.equal(contextSafetyGuidance({ context: "wilderness" }).signalWithFire, true);
+  assert.equal(contextSafetyGuidance({ context: "conflict" }).signalWithFire, false);
+  assert.equal(contextSafetyGuidance({ context: "unknown" }).decision, "ask-context-first");
+  assert.equal(contextSafetyGuidance({}).decision, "ask-context-first");
+});
