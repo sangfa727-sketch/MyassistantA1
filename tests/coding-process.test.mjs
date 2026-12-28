@@ -142,3 +142,29 @@ test("delegated work runs to completion, escalating only when blocked", () => {
     "complete",
   );
 });
+
+import { classifyFailure, FAILURE_RECOVERY_POLICY } from "../lib/coding-foundation/process.mjs";
+
+test("CI/test/audit failures are self-fixed, not escalated", () => {
+  assert.equal(classifyFailure({ kind: "ci" }).action, "self-fix");
+  assert.equal(classifyFailure({ kind: "test", fixAttempts: 1 }).action, "self-fix");
+  assert.equal(classifyFailure({ kind: "audit" }).action, "self-fix");
+  assert.ok(FAILURE_RECOVERY_POLICY.selfFixable.length >= 6);
+  assert.ok(FAILURE_RECOVERY_POLICY.loop.length >= 5);
+});
+
+test("only human-only blockers escalate", () => {
+  assert.equal(classifyFailure({ needsHumanAccess: true }).action, "escalate");
+  assert.equal(classifyFailure({ destructive: true }).action, "escalate");
+  assert.equal(classifyFailure({ spendsMoney: true }).action, "escalate");
+  assert.equal(classifyFailure({ outsideScope: true }).action, "escalate");
+  assert.equal(
+    classifyFailure({ fixAttempts: 3, sameRootCause: true }).action,
+    "escalate",
+  );
+  // Three attempts on different causes still continues autonomously.
+  assert.equal(
+    classifyFailure({ fixAttempts: 3, sameRootCause: false }).action,
+    "self-fix",
+  );
+});
