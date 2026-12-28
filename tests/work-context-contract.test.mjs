@@ -63,8 +63,8 @@ test("requires task IDs to be unique, bounded, dense, and correctly partitioned"
 
 test("enforces active, paused, and completed lifecycle invariants", () => {
   assert.throws(() => validateWorkContext(context({ activeTaskId: null })), /requires an activeTaskId/);
-  assert.throws(() => validateWorkContext(context({ activeTaskId: "report" })), /pending task/);
-  assert.throws(() => validateWorkContext(context({ status: "paused", activeTaskId: null, pendingTaskIds: [] })), /requires pending/);
+  assert.throws(() => validateWorkContext(context({ activeTaskId: "report", completedTaskIds: ["report"], pendingTaskIds: ["research", "compare"] })), /pending task/);
+  assert.throws(() => validateWorkContext(context({ status: "paused", activeTaskId: null, completedTaskIds: ["research", "compare", "report"], pendingTaskIds: [] })), /requires pending/);
   assert.throws(() => validateWorkContext(context({
     status: "completed", activeTaskId: null, completedTaskIds: ["research"], pendingTaskIds: ["compare", "report"]
   })), /every task/);
