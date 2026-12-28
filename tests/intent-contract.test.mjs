@@ -33,7 +33,14 @@ test("accepts clarification only when missing information and a question are pre
     clarificationQuestion: "What was the purchase price?"
   }));
   assert.equal(result.status, "needs_clarification");
-  assert.throws(() => validateIntentAnalysis(valid({ status: "needs_clarification" })), /requires a known intent/);
+  assert.throws(() => validateIntentAnalysis(valid({ status: "needs_clarification" })), /requires missing information and a question/);
+  const ambiguous = validateIntentAnalysis(valid({
+    status: "needs_clarification",
+    intent: "unknown",
+    missingInformation: ["requested_task"],
+    clarificationQuestion: "What would you like me to help you do?"
+  }));
+  assert.equal(ambiguous.intent, "unknown");
 });
 
 test("accepts unsupported requests only with unknown intent", () => {
