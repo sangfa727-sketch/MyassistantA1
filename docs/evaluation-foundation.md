@@ -48,7 +48,7 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Direct regression tests verify hostile accessor properties are rejected without invoking getters and prototype-polluted records are rejected.
 - These tests validate the memory data/retrieval boundary only. They do not prove that an LLM is immune to prompt injection, that provenance is independently authenticated, or that semantic/adversarial model behavior is safe. Model-facing trust enforcement and provenance-aware authorization remain separate work.
 
-## Quality boundaries
+## Memory alternative review slice\n\n- `reviewMemoryAlternatives` summarizes caller-selected, already-retrieved candidate records with their original value, provenance label, confidence, timestamps, scope, and version.\n- Candidates are revalidated through the memory retrieval filters; expired or out-of-scope records cannot be included.\n- Equivalent values are grouped using NFKC normalization, case folding, and surrounding-whitespace trimming while original values remain visible as evidence.\n- Distinct values produce `multiple_alternatives`, require review, and deliberately return no selected winner. Provenance labels and confidence are evidence, not authenticated authority or proof of truth.\n- This is an alternative-review primitive, not semantic topic detection, conflict adjudication, or automated conflict resolution.\n\n## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
 - Floating-point arithmetic must not be used as the oracle for financial evaluation. Math suites must use exact decimal/string fixtures and independently verified expected values.
