@@ -64,6 +64,7 @@ test("distinguishes denied, expired, future and expired-request evidence", () =>
   assert.equal(evaluateApprovalBinding(request(), approval({ decision: "denied" }), now).status, "denied");
   assert.equal(evaluateApprovalBinding(request(), approval({ expiresAt: now }), now).status, "approval_expired_or_not_yet_valid");
   assert.equal(evaluateApprovalBinding(request(), approval({ decidedAt: "2026-12-28T10:05:00Z" }), now).status, "approval_expired_or_not_yet_valid");
+  assert.equal(evaluateApprovalBinding(request(), approval({ decidedAt: "2026-12-28T09:59:59Z" }), now).status, "approval_predates_request");
   assert.equal(evaluateApprovalBinding(request({ expiresAt: now }), approval(), now).status, "request_expired");
 });
 
