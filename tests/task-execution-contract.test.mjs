@@ -150,3 +150,21 @@ test("transition results are isolated and do not mutate source records", () => {
   assert.equal(queued.status, "queued");
   assert.equal(queued.resource.id, "note-1");
 });
+
+test("rejects action-inappropriate command fields and invalid creation version", () => {
+  assert.throws(() => create({ version: 2 }), /version must be 1/);
+  const queued = create();
+  assert.throws(() => transitionTaskExecution(queued, {
+    action: "claim", now: "2026-12-29T01:01:00Z", expectedRevision: 1,
+    workerId: "worker-a", leaseExpiresAt: "2026-12-29T01:05:00Z", retryable: true
+  }), /not valid for this action/);
+});
+
+test("expired lease owner cannot cancel after lease expiry", () => {
+  const claimed = apply(create(), "claim", "2026-12-29T01:01:00Z", {
+    workerId: "worker-a", leaseExpiresAt: "2026-12-29T01:05:00Z"
+  });
+  assert.throws(() => apply(claimed, "cancel", "2026-12-29T01:05:00Z", {
+    workerId: "worker-a"
+  }), /lease has expired/);
+});
