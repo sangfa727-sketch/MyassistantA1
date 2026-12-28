@@ -24,6 +24,11 @@ test("validates and isolates a permission request envelope", () => {
   assert.equal(input.resource.id, "inv-9");
 });
 
+test("bounds request and approval evidence validity windows to 24 hours", () => {
+  assert.throws(() => validatePermissionRequest(request({ expiresAt: "2026-12-29T10:00:01Z" })), /must not exceed 24 hours/);
+  assert.throws(() => validateApprovalRecord(approval({ expiresAt: "2026-12-29T10:02:01Z" })), /must not exceed 24 hours/);
+});
+
 test("requires explicit elevated approval metadata for financial and destructive effects", () => {
   assert.throws(() => validatePermissionRequest(request({ approvalLevel: "user_confirmation" })), /require elevated/);
   assert.throws(() => validatePermissionRequest(request({ effect: "draft_write", approvalLevel: "none" })), /require approval/);
