@@ -112,6 +112,19 @@ test("memory relevance rejects empty, oversized, and tokenless queries", () => {
   assert.throws(() => rankMemoryRecords(document, "!!!"), /letter or number/);
 });
 
+test("phrase bonus requires contiguous token boundaries and order", () => {
+  const document = makeDocument([
+    baseRecord("substring", "prestock purchase record"),
+    baseRecord("exact", "stock purchase record"),
+    baseRecord("reversed", "purchase stock record")
+  ]);
+  const results = rankMemoryRecords(document, "stock purchase", { now });
+  assert.deepEqual(results.map((record) => record.id), ["exact", "substring", "reversed"]);
+  assert.equal(results[0].score, 1);
+  assert.equal(results[1].score, 0.7);
+  assert.equal(results[2].score, 0.7);
+});
+
 test("ranking results do not expose mutable references to stored records", () => {
   const document = makeDocument([baseRecord("one", "stock inventory")]);
   const result = rankMemoryRecords(document, "stock", { now });
