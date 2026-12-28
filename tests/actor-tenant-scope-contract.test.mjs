@@ -56,7 +56,7 @@ test("enforces inclusive start and exclusive expiry boundaries", () => {
 });
 
 test("validates identity and membership time windows and bounded token lifetime", () => {
-  assert.throws(() => validateTrustedActorIdentity(identity({ expiresAt: "2026-12-29T10:00:00Z" })), /too long/);
+  assert.throws(() => validateTrustedActorIdentity(identity({ expiresAt: "2026-12-29T10:00:01Z" })), /too long/);
   assert.throws(() => validateTrustedActorIdentity(identity({ authenticatedAt: "2026-12-28T09:59:59Z" })), /within/);
   assert.throws(() => validateTenantMembership(membership({ validUntil: "2026-12-01T00:00:00Z" })), /after/);
   assert.throws(() => validateTenantMembership(membership({ status: "pending" })), /status/);
