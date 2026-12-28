@@ -59,7 +59,9 @@ test("requires task IDs to be unique, bounded, dense, and correctly partitioned"
   sparse.length = 2;
   assert.throws(() => validateWorkContext(context({ pendingTaskIds: sparse })), /dense/);
   assert.throws(() => validateWorkContext(context({ taskIds: [] })), /must not be empty/);
-  const tooMany = Array.from({ length: 51 }, (_, index) => "task-" + index);\n  assert.throws(() => validateWorkContext(context({ taskIds: tooMany, pendingTaskIds: tooMany, activeTaskId: tooMany[0] })), /at most 50/);\n  assert.throws(() => validateWorkContext(context({ summary: "x".repeat(2001) })), /2000/);
+  const tooMany = Array.from({ length: 51 }, (_, index) => "task-" + index);
+  assert.throws(() => validateWorkContext(context({ taskIds: tooMany, pendingTaskIds: tooMany, activeTaskId: tooMany[0] })), /at most 50/);
+  assert.throws(() => validateWorkContext(context({ summary: "x".repeat(2001) })), /2000/);
 });
 
 test("enforces active, paused, and completed lifecycle invariants", () => {
