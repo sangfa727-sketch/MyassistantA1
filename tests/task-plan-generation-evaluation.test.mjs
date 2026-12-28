@@ -67,6 +67,40 @@ const cases = [
     }
   },
   {
+    id: "simplified_chinese_supplier_purchase_planning",
+    intent: intent({
+      intent: "planning",
+      summary: "检查库存并制定补货计划。",
+      entities: [{ type: "business_task", value: "库存和补货计划" }]
+    }),
+    output: {
+      version: 1, status: "ready", summary: "根据现有库存和已确认需求制定补货计划。",
+      tasks: [
+        task("check-inventory-zh", "检查库存", "核对用户提供的库存数量和商品信息。", [], ["库存记录"], ["库存核对结果"]),
+        task("identify-reorder-zh", "识别补货需求", "根据库存记录和已提供的需求识别需要补货的商品，不猜测数量。", ["check-inventory-zh"], ["库存核对结果", "已确认需求"], ["待补货商品清单"]),
+        task("prepare-order-zh", "制定采购计划", "整理待补货商品和已确认数量，供用户审核。", ["identify-reorder-zh"], ["待补货商品清单"], ["补货采购计划"])
+      ],
+      missingInformation: [], clarificationQuestion: null
+    }
+  },
+  {
+    id: "thai_supplier_sales_analysis",
+    intent: intent({
+      intent: "business_analysis",
+      summary: "ช่วยวิเคราะห์ยอดขายและต้นทุนของสินค้า",
+      entities: [{ type: "business_task", value: "ยอดขายและต้นทุนสินค้า" }]
+    }),
+    output: {
+      version: 1, status: "ready", summary: "วิเคราะห์ยอดขายและต้นทุนจากข้อมูลที่ผู้ใช้ให้มา",
+      tasks: [
+        task("collect-sales-th", "รวบรวมข้อมูลการขาย", "รวบรวมรายการขาย จำนวนสินค้า และราคาขายจากข้อมูลที่ได้รับ", [], ["รายการขาย", "ราคาขาย"], ["ข้อมูลการขาย"]),
+        task("review-costs-th", "ตรวจสอบต้นทุนสินค้า", "ตรวจสอบต้นทุนต่อหน่วยและค่าใช้จ่ายเพิ่มเติมที่ระบุไว้", ["collect-sales-th"], ["ข้อมูลการขาย", "ข้อมูลต้นทุน"], ["สรุปต้นทุน"]),
+        task("summarize-margin-th", "สรุปกำไรขั้นต้น", "คำนวณและสรุปกำไรขั้นต้นจากตัวเลขที่ยืนยันแล้ว", ["review-costs-th"], ["ข้อมูลการขาย", "สรุปต้นทุน"], ["รายงานกำไรขั้นต้น"])
+      ],
+      missingInformation: [], clarificationQuestion: null
+    }
+  },
+  {
     id: "clarification_when_period_is_missing",
     intent: intent({ intent: "recordkeeping", summary: "စီးပွားရေးစာရင်းကို စစ်ဆေးရန်။" }),
     output: {
