@@ -198,3 +198,25 @@ This is not semantic task-to-tool matching. A shared intent label does not prove
 ## Verification
 
 `tests/work-context-contract.test.mjs` covers normalization/isolation, strict fields and accessor rejection, identity/revision/timestamp bounds, task-set partitioning, lifecycle invariants, expired snapshots, and Burmese/Shan/Chinese/Thai Unicode preservation. These deterministic tests validate the contract only; they do not prove runtime context correctness or tenant isolation.
+
+
+# Context & State Management Foundation — Phase 5 (second slice)
+
+## Deterministic lifecycle transitions and revision checks
+
+- `transitionWorkContext` applies one bounded command to an already validated snapshot: complete the active task, pause, resume, or expire.
+- Completing a task is restricted to the current active task. The next pending task is selected deterministically in the declared task order; completing the last task moves the context to terminal `completed`.
+- Pause/resume preserve the pending task set. Expiry is allowed only at or after `expiresAt`; completed and expired contexts are terminal.
+- Every accepted transition requires the caller's `expectedRevision` to match the snapshot revision, advances the revision exactly once, and requires a strictly later UTC timestamp.
+- A stale revision throws a typed `WorkContextRevisionConflictError` with code `REVISION_CONFLICT`; input snapshots are not mutated.
+
+## Concurrency and trust boundary
+
+- This is a pure deterministic transition contract, **not** a persistence-level concurrency guarantee. A production repository must perform an atomic compare-and-swap update (for example, update where context ID, authenticated actor/tenant scope, and current revision all match) and treat zero updated rows as a conflict. Never implement this as a separate read followed by an unconditional write.
+- The caller-provided clock value is not trusted time. Production expiry and timestamps must come from a trusted server clock; identity and tenant scope must come from authenticated server-side state.
+- No database, API route, authentication, scheduler, browser storage, task execution, or production data is changed in this slice.
+
+## Verification
+
+- `tests/work-context-transition.test.mjs` covers deterministic task advancement, completion, pause/resume, stale revision rejection, terminal-state protection, expiry boundary, malformed/accessor command rejection, monotonic timestamps, revision overflow, and output isolation.
+- These tests validate pure contract behavior only. They do not prove database atomicity, distributed locking, runtime expiry, authorization, or cross-process concurrency safety.
