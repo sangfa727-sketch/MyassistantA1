@@ -80,4 +80,13 @@ This is the first contract slice of Task Planning & Decomposition. It does not y
 - Additional checks verify output isolation, accessor rejection without executing getters, and that declarative preconditions are not represented as verified facts.
 - The suite validates the contract boundary with known inputs and expected accept/reject outcomes. It does not measure live-model decomposition quality, optimal task ordering, runtime scheduling, or execution success.
 - No model provider, network, tool, business action, or production user data is invoked.
-\n\n## Provider-neutral task-plan generation adapter\n\n- `lib/work-assistant/task-plan-adapter.mjs` accepts a validated, understood intent plus optional bounded text context and builds a provider-neutral JSON-delimited prompt.\n- The caller-supplied generator is invoked exactly once. Its output must be bounded JSON text and is validated by `validateTaskPlan`; malformed, wrapped, oversized, or authority-bearing output is rejected.\n- Clarification or unsupported intent is rejected before invoking the generator. The upstream intent stage must resolve the user's missing information first; the adapter does not invent tasks.\n- Prompt data is explicitly untrusted. The adapter does not select a provider, perform network requests, inspect tools/capabilities, schedule or execute tasks, grant permissions, or modify business records.\n- `tests/task-plan-adapter.test.mjs` covers prompt delimiting, bounds, exactly-once generation, strict schema validation, clarification/unsupported gating, malformed output, and provider failure propagation.\n- These tests validate adapter behavior with deterministic fake generators; they do not establish live-model planning quality or prompt-injection immunity.\n
+
+
+## Provider-neutral task-plan generation adapter
+
+- `lib/work-assistant/task-plan-adapter.mjs` accepts a validated, understood intent plus optional bounded text context and builds a provider-neutral JSON-delimited prompt.
+- The caller-supplied generator is invoked exactly once. Its output must be bounded JSON text and is validated by `validateTaskPlan`; malformed, wrapped, oversized, or authority-bearing output is rejected.
+- Clarification or unsupported intent is rejected before invoking the generator. The upstream intent stage must resolve the user's missing information first; the adapter does not invent tasks.
+- Prompt data is explicitly untrusted. The adapter does not select a provider, perform network requests, inspect tools/capabilities, schedule or execute tasks, grant permissions, or modify business records.
+- `tests/task-plan-adapter.test.mjs` covers prompt delimiting, bounds, exactly-once generation, strict schema validation, clarification/unsupported gating, malformed output, and provider failure propagation.
+- These tests validate adapter behavior with deterministic fake generators; they do not establish live-model planning quality or prompt-injection immunity.
