@@ -131,3 +131,24 @@ This slice defines and validates catalog metadata only. It does not register liv
 ## Verification
 
 `tests/capability-catalog-contract.test.mjs` covers valid catalog normalization and isolation, effect-to-approval invariants, invalid/duplicate intents and IDs, unknown fields, accessor/sparse-array rejection, size limits, and the non-authoritative nature of the enabled flag.
+
+
+# Capability Selection & Binding Proposal — Phase 3 (second slice)
+
+## Non-executing candidate proposal
+
+`proposeCapabilityBindings(intent, taskPlan, catalog)` validates all three inputs through their existing strict contracts, then creates an intent-level candidate list for each task. Candidate matching is deliberately coarse: it checks only whether a capability declares the already-understood intent label.
+
+- Candidate metadata includes capability ID, name, effect class, approval level, and enabled state.
+- Candidate IDs are sorted deterministically. Multiple enabled matches are reported as `ambiguous_candidates`; one enabled match is `candidate_review_required`; disabled-only matches and no matches are surfaced distinctly.
+- Even a single enabled candidate is only a review candidate. The proposal never chooses a capability, and `selectedCapabilityIds` is always empty.
+- Clarification/unsupported intent and clarification task plans produce no task bindings.
+- The output explicitly reports `executionAuthorized: false`. Catalog `enabled`, effect, and approval fields remain descriptive metadata, not runtime permission.
+
+## Explicit limitations and safety boundary
+
+This is not semantic task-to-tool matching. A shared intent label does not prove that a capability can perform the task, has the correct inputs, is available in the current session, or is authorized for the current user/tenant/data scope. Before any future execution, A1 still needs task-specific capability schemas, runtime availability checks, authenticated authorization and tenant isolation, policy evaluation, action-time approval, and a separately gated executor. No tool is invoked and no business data is read or changed by this proposal.
+
+## Verification
+
+`tests/capability-binding-proposal.test.mjs` covers multiple and single candidates, disabled-only and unmatched results, clarification/unsupported gating, strict upstream contract validation, deterministic ordering, output isolation, and the invariant that no candidate is selected or execution authorized.
