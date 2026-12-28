@@ -144,7 +144,7 @@ test("rejects hallucinated dependencies, cycles, extra authority fields, and gue
     { ...base, tasks: [task("prepare", "Prepare", "Prepare.", ["not-present"])] },
     { ...base, tasks: [task("a", "A", "A.", ["b"]), task("b", "B", "B.", ["a"])] },
     { ...base, execute: true },
-    { ...cases[2].output, tasks: [task("guessed", "Guessed action", "Invented before clarification.")] }
+    { ...cases.find((fixture) => fixture.id === "clarification_when_period_is_missing").output, tasks: [task("guessed", "Guessed action", "Invented before clarification.")] }
   ];
   for (const invalid of invalidPlans) {
     await assert.rejects(
