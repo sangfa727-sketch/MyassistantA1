@@ -85,7 +85,7 @@ function evaluate(input) {
 
 test("work context lifecycle transition evaluation fixtures pass", () => {
   const report = runEvaluationSuite(workContextTransitionEvaluationSuite, evaluate);
-  assert.deepEqual(report.summary, { total: 9, passed: 9, failed: 0, errors: 0, passRate: 1 });
+  assert.deepEqual(report.summary, { total: 9, passed: 9, failed: 0, errors: 0, passRate: 1 }, JSON.stringify(report.results));
   assert.ok(report.results.every(result => result.status === "passed"));
 });
 
