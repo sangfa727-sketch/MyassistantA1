@@ -42,6 +42,12 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Evaluation verifies that alternatives remain visible and that retrieval does not silently rewrite or consolidate competing facts.
 - Six fixed known-answer cases are selected coverage only. Human adjudication, provenance-aware conflict policy, trust-boundary attacks, and adversarial query coverage remain separate work.
 
+## Memory trust-boundary and adversarial evaluation slice
+
+- `memory.trust-boundary-adversarial@1.0.0` evaluates business-scope isolation under injection-like queries, opaque preservation of instruction-like memory text, rejection of unknown fields, immutable provenance, scoped retrieval, and schema length limits.
+- Direct regression tests verify hostile accessor properties are rejected without invoking getters and prototype-polluted records are rejected.
+- These tests validate the memory data/retrieval boundary only. They do not prove that an LLM is immune to prompt injection, that provenance is independently authenticated, or that semantic/adversarial model behavior is safe. Model-facing trust enforcement and provenance-aware authorization remain separate work.
+
 ## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
