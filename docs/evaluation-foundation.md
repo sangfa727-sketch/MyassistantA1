@@ -64,6 +64,13 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Direct regression tests verify input snapshot immutability and that an unknown adapter fixture is reported as an evaluation error without aborting the runner.
 - These cases validate the pure deterministic transition contract only. They do not validate database compare-and-swap, concurrent writers, authenticated actor/tenant scope, trusted clocks, persistence, or runtime task execution.
 
+## Workflow scheduling evaluation slice
+
+- `workflow.scheduling-determinism@1.0.0` evaluates dependency ordering, bounded parallelism, declaration-order determinism, resume from completed prerequisites, all-completed plans, dependency-closure rejection, unknown and duplicate completed IDs, invalid parallelism, and clarification-plan rejection.
+- Direct regression tests cover hostile accessor properties without invoking getters, sparse completed-ID arrays, input immutability, output-array isolation, and both supported parallelism boundaries.
+- The suite evaluates the pure scheduling proposal only. It does not execute tasks, invoke tools, persist workflow state, authenticate actors or tenants, authorize actions, reserve resources, or prove concurrency safety.
+- These fixtures are selected known-answer coverage, not proof of complete scheduler correctness. Distributed locking, worker leases, retries, timeout, cancellation, recovery, fairness, and production authorization remain separate runtime design work.
+
 ## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
