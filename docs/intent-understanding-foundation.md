@@ -72,3 +72,11 @@ This is the first contract slice of Task Planning & Decomposition. It does not y
 ## Verification
 
 `tests/task-plan-contract.test.mjs` covers valid plans, clarification plans, output isolation, unknown fields, version checks, duplicate IDs, missing dependencies, self-dependencies, cycles, accessors, sparse arrays, list duplication, inconsistent clarification state, and collection limits.
+
+
+## Task planning contract evaluation
+
+- `tests/task-planning-evaluation.test.mjs` adds deterministic fixtures for linear dependencies, independent parallel tasks, Burmese clarification, unknown dependencies, cycles, empty ready plans, execution-authority injection, and the 50-task boundary.
+- Additional checks verify output isolation, accessor rejection without executing getters, and that declarative preconditions are not represented as verified facts.
+- The suite validates the contract boundary with known inputs and expected accept/reject outcomes. It does not measure live-model decomposition quality, optimal task ordering, runtime scheduling, or execution success.
+- No model provider, network, tool, business action, or production user data is invoked.
