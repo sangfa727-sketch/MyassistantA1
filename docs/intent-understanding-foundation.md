@@ -43,3 +43,32 @@ This phase does not implement a production model provider, multilingual quality 
 ## Verification
 
 `tests/intent-contract.test.mjs` covers valid envelopes, including clarification when the intent is unknown, unsupported intents, enum/confidence validation, unknown keys, collection bounds, text normalization, accessor rejection without getter execution, sparse arrays, and output isolation. `tests/intent-adapter.test.mjs` covers bounded prompt construction, JSON data delimiting, one-call generator behavior, malformed output rejection, schema enforcement, and provider-error propagation.
+
+
+# Task Planning & Decomposition Foundation — Phase 2 (first slice)
+
+## Task plan contract
+
+`validateTaskPlan` defines a version-1, provider-neutral plan envelope:
+
+- `status`: `ready` or `needs_clarification`.
+- `summary`: bounded description of the proposed work.
+- `tasks`: up to 50 tasks with stable IDs, title, description, dependencies, preconditions, inputs, and expected outputs.
+- `missingInformation` and `clarificationQuestion`: required only when the plan cannot yet be completed reliably.
+
+## Validation and safety invariants
+
+- Reject unknown fields, unsupported versions/statuses, malformed objects, accessors, sparse arrays, duplicate task IDs/list values, oversized collections, and invalid text.
+- Every dependency must reference a task in the same plan; self-dependencies and dependency cycles are rejected.
+- Return fresh normalized objects so caller-owned data cannot be mutated through the result.
+- A ready plan must contain at least one task and no clarification fields. A clarification plan must include missing information and one question.
+- A plan is descriptive data only. It does not authorize tool use, grant permissions, execute tasks, mutate business records, or imply that preconditions have been verified.
+- Preconditions and expected outputs are declarative strings at this stage; no runtime scheduler or dependency executor is included.
+
+## Scope boundary
+
+This is the first contract slice of Task Planning & Decomposition. It does not yet generate plans from natural language, inspect available tools/capabilities, estimate costs, schedule work, execute tasks, or connect to production workflows. Existing chat, intent adapter, and planner routes remain unchanged.
+
+## Verification
+
+`tests/task-plan-contract.test.mjs` covers valid plans, clarification plans, output isolation, unknown fields, version checks, duplicate IDs, missing dependencies, self-dependencies, cycles, accessors, sparse arrays, list duplication, inconsistent clarification state, and collection limits.
