@@ -42,6 +42,13 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - Evaluation verifies that alternatives remain visible and that retrieval does not silently rewrite or consolidate competing facts.
 - Six fixed known-answer cases are selected coverage only. Human adjudication, provenance-aware conflict policy, trust-boundary attacks, and adversarial query coverage remain separate work.
 
+## Memory trust-boundary and adversarial retrieval evaluation slice
+
+- `memory.trust-boundary-adversarial@1.0.0` evaluates instruction-like text stored as ordinary memory content, cross-scope exclusion, confidence filtering, query-token matching boundaries, content preservation, malformed-document rejection, and query-size limits.
+- The tests exercise the deterministic memory storage/retrieval layer only. They do not claim to test an LLM prompt-construction layer, tool authorization, runtime prompt injection defenses, or external data exfiltration.
+- Retrieved memory values remain untrusted data. Any future agent/LLM integration must keep retrieved content separate from system/developer instructions and must enforce tool permissions independently of retrieval ranking.
+- Six fixed evaluation cases plus direct negative tests are selected coverage, not proof against all adversarial inputs.
+
 ## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
@@ -53,6 +60,6 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 ## Next slices
 
 1. Expand exact-decimal business/accounting suites with boundary, invalid-input, and rounding-mode coverage.
-2. Add trust-boundary and adversarial query/retrieval coverage; assess semantic retrieval separately.
+2. Extend trust-boundary coverage into any future prompt assembly/tool execution boundary; assess semantic retrieval separately.
 3. Add reasoning quality rubrics with explicit evidence and human-review labels; do not present subjective scores as objective truth.
 4. Add regression baselines and CI reporting after suite coverage and severity policy are defined.
