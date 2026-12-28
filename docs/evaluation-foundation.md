@@ -28,6 +28,13 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 - The adapter builds isolated in-memory documents only; it does not access browser storage, user accounts, or production records.
 - These seven cases are selected known-answer fixtures, not proof of complete retrieval relevance, ranking quality, privacy, or lifecycle correctness.
 
+## Memory relevance and ranking slice
+
+- `memory.relevance-ranking@1.0.0` evaluates exact-phrase preference, token coverage, exclusion of unmatched records, stable tie-breaking, scope/expiry filters, confidence filters, confidence tie-breaking, and Unicode normalization.
+- `rankMemoryRecords` is deterministic lexical retrieval only; it does not claim semantic understanding, synonym expansion, intent inference, or embedding-based similarity.
+- Scores and matched terms are returned as evidence; records remain isolated copies and filtering delegates to the validated memory retrieval boundary.
+- Eight fixed known-answer cases are selected coverage, not proof of production relevance quality. Human relevance judgments and adversarial query suites remain future work.
+
 ## Quality boundaries
 
 - This framework and the initial suites are not proof that any A1 engine is universally accurate.
@@ -39,6 +46,6 @@ Provide a deterministic, auditable evaluation contract for A1 engines. Evaluatio
 ## Next slices
 
 1. Expand exact-decimal business/accounting suites with boundary, invalid-input, and rounding-mode coverage.
-2. Expand memory suites with relevance/ranking, ambiguous queries, competing facts, trust-boundary and adversarial input coverage.
+2. Expand memory relevance with ambiguous queries, competing facts, trust-boundary and adversarial input coverage; assess semantic retrieval separately.
 3. Add reasoning quality rubrics with explicit evidence and human-review labels; do not present subjective scores as objective truth.
 4. Add regression baselines and CI reporting after suite coverage and severity policy are defined.
