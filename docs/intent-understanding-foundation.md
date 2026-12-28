@@ -105,3 +105,29 @@ This is the first contract slice of Task Planning & Decomposition. It does not y
 - Shan coverage is an initial vocabulary/script smoke test, not a claim of fluent Shan understanding. Regional variety, grammar, natural phrasing, and additional business vocabulary require review by native Shan speakers before production-quality language support is claimed.
 - Adds a Simplified Chinese inventory/replenishment fixture and a Thai sales/cost-analysis fixture. These deterministic fixtures check that CJK and Thai Unicode text survives the adapter and strict task-plan contract with independently declared expected outputs.
 - Chinese and Thai coverage here is fixture-level contract/Unicode coverage, not live translation or semantic-understanding validation. Naturalness, regional vocabulary, and task correctness require independent native-speaker review before production-quality language support is claimed.
+
+
+# Capability Catalog & Risk Metadata Foundation — Phase 3 (first slice)
+
+## Declarative capability catalog
+
+`validateCapabilityCatalog` accepts a version-1 catalog of up to 100 capability descriptors. Each descriptor contains a stable ID, name, description, supported intent labels, effect class, approval level, and enabled flag.
+
+Effect classes are `read_only`, `draft_write`, `external_action`, `financial_action`, and `destructive`. Approval levels are `none`, `user_confirmation`, and `elevated_confirmation`.
+
+## Safety invariants
+
+- Read-only capabilities must use approval `none`; every non-read-only capability must declare an approval level.
+- Financial and destructive capabilities require `elevated_confirmation` metadata.
+- Unknown fields, invalid intent/effect/approval values, duplicate IDs or intent labels, accessors, sparse arrays, malformed objects, and oversized catalogs are rejected.
+- Validation returns isolated normalized data.
+- The `enabled` flag is descriptive catalog metadata only. It is not authorization, proof of availability, or permission to execute.
+- Capability descriptors do not replace user/session authorization, tenant/data-scope checks, policy evaluation, or explicit approval at action time.
+
+## Scope boundary
+
+This slice defines and validates catalog metadata only. It does not register live tools, discover providers, bind task plans to capabilities, evaluate runtime permissions, request approvals, invoke tools, schedule workflows, or execute actions. No production provider, network, business record, or user data is involved.
+
+## Verification
+
+`tests/capability-catalog-contract.test.mjs` covers valid catalog normalization and isolation, effect-to-approval invariants, invalid/duplicate intents and IDs, unknown fields, accessor/sparse-array rejection, size limits, and the non-authoritative nature of the enabled flag.
