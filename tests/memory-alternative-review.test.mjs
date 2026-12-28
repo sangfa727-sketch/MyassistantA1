@@ -89,6 +89,6 @@ test("rejects cross-scope candidates and candidate ID accessors without executin
   hostile.length = 1;
   assert.throws(() => reviewMemoryAlternatives(doc, hostile, {
     now: "2026-01-04T00:00:00.000Z"
-  }), /data array/);
+  }), /without accessors/);
   assert.equal(invoked, false);
 });
