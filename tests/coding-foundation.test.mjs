@@ -14,7 +14,7 @@ test("coding foundation covers the agreed domains", () => {
   assert.equal(CODING_FOUNDATION_VERSION, 1);
   assert.deepEqual(
     listCodingDomains().map((domain) => domain.id),
-    ["languages", "frontend", "backend", "networking", "security", "engineering"],
+    ["languages", "frontend", "backend", "networking", "security", "engineering", "computer-systems", "data-engineering"],
   );
   for (const domain of listCodingDomains()) {
     assert.ok(domain.topicCount >= 3, `${domain.id} should have several topics`);
