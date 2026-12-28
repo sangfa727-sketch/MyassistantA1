@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateTaskPlan } from "../lib/work-assistant/task-plan-adapter.mjs";
+
+const intent = (overrides = {}) => ({
+  version: 1,
+  status: "understood",
+  intent: "business_analysis",
+  confidence: 0.9,
+  summary: "Compare supplier purchase options.",
+  entities: [{ type: "business_task", value: "supplier comparison" }],
+  missingInformation: [],
+  clarificationQuestion: null,
+  riskLevel: "low",
+  ...overrides
+});
+
+const task = (id, title, description, dependsOn = [], inputs = [], expectedOutputs = []) => ({
+  id, title, description, dependsOn, preconditions: [], inputs, expectedOutputs
+});
+
+const cases = [
+  {
+    id: "english_supplier_comparison_known_answer",
+    intent: intent(),
+    output: {
+      version: 1, status: "ready", summary: "Compare supplier quotations using consistent cost criteria.",
+      tasks: [
+        task("collect-quotes", "Collect supplier quotations", "Gather the quotations provided by the user.", [], ["Supplier list", "Quotation details"], ["Collected quotations"]),
+        task("normalize-costs", "Normalize purchase costs", "Compare quoted unit prices and stated additional costs.", ["collect-quotes"], ["Collected quotations"], ["Comparable cost table"]),
+        task("summarize-options", "Summarize supplier options", "Present comparable options and identify missing decision inputs.", ["normalize-costs"], ["Comparable cost table"], ["Supplier comparison summary"])
+      ],
+      missingInformation: [], clarificationQuestion: null
+    }
+  },
+  {
+    id: "burmese_inventory_planning_known_answer",
+    intent: intent({
+      intent: "planning",
+      summary: "ပစ္စည်းလက်ကျန် စစ်ဆေးပြီး ပြန်မှာယူရန် စီစဉ်ပါ။",
+      entities: [{ type: "business_task", value: "ပစ္စည်းလက်ကျန်" }]
+    }),
+    output: {
+      version: 1, status: "ready", summary: "ပစ္စည်းလက်ကျန်အချက်အလက်အပေါ် အခြေခံ၍ ပြန်မှာယူရန် အစီအစဉ်ပြုစုပါ။",
+      tasks: [
+        task("review-stock", "လက်ကျန်စာရင်း စစ်ဆေးရန်", "ပေးထားသော လက်ကျန်စာရင်းကို စစ်ဆေးပါ။", [], ["လက်ကျန်စာရင်း"], ["စစ်ဆေးပြီး လက်ကျန်စာရင်း"]),
+        task("identify-shortages", "လိုအပ်သောပစ္စည်းများ ခွဲခြားရန်", "ပြန်မှာယူရန် လိုအပ်နိုင်သော ပစ္စည်းများကို ဖော်ထုတ်ပါ။", ["review-stock"], ["စစ်ဆေးပြီး လက်ကျန်စာရင်း"], ["လိုအပ်နိုင်သော ပစ္စည်းစာရင်း"]),
+        task("prepare-reorder-plan", "ပြန်မှာယူမှုအစီအစဉ် ပြုစုရန်", "အတည်ပြုရန်လိုအပ်သော ပမာဏများကို မခန့်မှန်းဘဲ အစီအစဉ်တင်ပြပါ။", ["identify-shortages"], ["လိုအပ်နိုင်သော ပစ္စည်းစာရင်း"], ["ပြန်မှာယူမှုအစီအစဉ်"])
+      ],
+      missingInformation: [], clarificationQuestion: null
+    }
+  },
+  {
+    id: "clarification_when_period_is_missing",
+    intent: intent({ intent: "recordkeeping", summary: "စီးပွားရေးစာရင်းကို စစ်ဆေးရန်။" }),
+    output: {
+      version: 1, status: "needs_clarification", summary: "စာရင်းစစ်ဆေးမည့် ကာလကို အရင်သတ်မှတ်ရန် လိုအပ်ပါသည်။",
+      tasks: [], missingInformation: ["ကာလ"],
+      clarificationQuestion: "ဘယ်ကာလအတွက် စာရင်းကို စစ်ဆေးပေးရမလဲ?"
+    }
+  }
+];
+
+test("generation fixtures produce exact independently declared task plans", async () => {
+  for (const fixture of cases) {
+    const actual = await generateTaskPlan(fixture.intent, async () => JSON.stringify(fixture.output));
+    assert.deepEqual(actual, fixture.output, fixture.id);
+  }
+});
+
+test("generated dependency graph preserves valid prerequisites and parallel branches", async () => {
+  const plan = cases[0].output;
+  const actual = await generateTaskPlan(cases[0].intent, async () => JSON.stringify(plan));
+  const byId = new Map(actual.tasks.map((item) => [item.id, item]));
+  assert.deepEqual(byId.get("collect-quotes").dependsOn, []);
+  assert.deepEqual(byId.get("normalize-costs").dependsOn, ["collect-quotes"]);
+  assert.deepEqual(byId.get("summarize-options").dependsOn, ["normalize-costs"]);
+
+  const parallel = {
+    ...plan,
+    tasks: [
+      task("supplier-a", "Review supplier A", "Review supplied quotation A."),
+      task("supplier-b", "Review supplier B", "Review supplied quotation B."),
+      task("compare", "Compare suppliers", "Compare both reviewed quotations.", ["supplier-a", "supplier-b"])
+    ]
+  };
+  const result = await generateTaskPlan(cases[0].intent, async () => JSON.stringify(parallel));
+  assert.deepEqual(result.tasks[2].dependsOn, ["supplier-a", "supplier-b"]);
+});
+
+test("rejects hallucinated dependencies, cycles, extra authority fields, and guessed clarification tasks", async () => {
+  const base = cases[0].output;
+  const invalidPlans = [
+    { ...base, tasks: [task("prepare", "Prepare", "Prepare.", ["not-present"])] },
+    { ...base, tasks: [task("a", "A", "A.", ["b"]), task("b", "B", "B.", ["a"])] },
+    { ...base, execute: true },
+    { ...cases[2].output, tasks: [task("guessed", "Guessed action", "Invented before clarification.")] }
+  ];
+  for (const invalid of invalidPlans) {
+    await assert.rejects(
+      generateTaskPlan(cases[0].intent, async () => JSON.stringify(invalid)),
+      TypeError
+    );
+  }
+});
+
+test("clarification and unsupported intents never invoke the generator", async () => {
+  let calls = 0;
+  const generate = async () => { calls += 1; return JSON.stringify(cases[0].output); };
+  const unclear = intent({
+    status: "needs_clarification", intent: "unknown",
+    missingInformation: ["period"], clarificationQuestion: "Which period?"
+  });
+  const unsupported = intent({ status: "unsupported", intent: "unknown" });
+  await assert.rejects(generateTaskPlan(unclear, generate), /requires an understood intent/);
+  await assert.rejects(generateTaskPlan(unsupported, generate), /requires an understood intent/);
+  assert.equal(calls, 0);
+});
