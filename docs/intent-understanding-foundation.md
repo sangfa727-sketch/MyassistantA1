@@ -100,3 +100,6 @@ This is the first contract slice of Task Planning & Decomposition. It does not y
 - Clarification/unsupported intent is rejected before the generator callback is invoked.
 - All cases use deterministic fake generators. This measures adapter-to-contract behavior against fixed fixtures; it does **not** establish live-model planning quality, optimal decomposition, semantic accuracy, or full prompt-injection resistance.
 - No production provider, network, tool execution, scheduler, permission grant, business action, or user data is involved.
+
+- Adds a Shan-script trade/business fixture using the dictionary-attested terms `ၵႃႉၶၢႆ` (trade/sell/exchange goods) and `ၵူၼ်းၶၢႆၶူဝ်း` (seller of goods). The fixture exercises Unicode preservation and the task-plan contract; surrounding descriptions remain Burmese because full Shan sentence quality has not been independently validated.
+- Shan coverage is an initial vocabulary/script smoke test, not a claim of fluent Shan understanding. Regional variety, grammar, natural phrasing, and additional business vocabulary require review by native Shan speakers before production-quality language support is claimed.
