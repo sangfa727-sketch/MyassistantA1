@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dispatchAuthorizedTask, validateTaskDispatcher } from "../lib/work-assistant/authorized-task-dispatch-port.mjs";
+import { createApprovalConsumption, consumeApprovalEvidence } from "../lib/work-assistant/approval-consumption-contract.mjs";
 
 const now = "2026-12-29T10:04:00Z";
 const digest = "a".repeat(64);
@@ -35,6 +36,7 @@ const approvalRecord = {
   payloadDigest: digest, decision: "approved", approverId: "user-1",
   decidedAt: "2026-12-29T10:02:00Z", expiresAt: "2026-12-29T10:08:00Z"
 };
+const approvalConsumptionRecord = createApprovalConsumption({ version: 1, approvalRecord, now });
 const authorizationInput = () => ({
   version: 1, identity, membership,
   requestedScope: { version: 1, actorId: "user-1", tenantId: "tenant-a", sessionId: "session-1", resourceType: "note", resourceId: "note-1" },
@@ -48,7 +50,7 @@ const execution = (overrides = {}) => ({
   idempotencyKey: "tenant-a:exec-1", status: "running", attempt: 1, revision: 3,
   workerId: "worker-1", leaseExpiresAt: "2026-12-29T10:09:00Z", ...overrides
 });
-const input = (overrides = {}) => ({ version: 1, authorizationInput: authorizationInput(), execution: execution(), now, ...overrides });
+const input = (overrides = {}) => ({ version: 1, authorizationInput: authorizationInput(), execution: execution(), approvalConsumptionRecord, now, ...overrides });
 const success = (request) => ({
   version: 1, status: "accepted", executionId: request.executionId,
   idempotencyKey: request.idempotencyKey, dispatchId: "dispatch-1"
@@ -64,6 +66,9 @@ test("dispatches exactly one immutable request only after authorization and exec
   assert.equal(result.dispatchId, "dispatch-1");
   assert.equal(calls, 1);
   assert.equal(received.authorization.approvalStatus, "approved");
+  assert.equal(received.approvalConsumption.status, "consumed");
+  assert.equal(received.approvalConsumption.record.operationId, "exec-1");
+  assert.equal(result.approvalConsumption.status, "consumed");
   assert.equal(Object.isFrozen(received), true);
   assert.equal(Object.isFrozen(received.resource), true);
 });
