@@ -168,3 +168,16 @@ test("expired lease owner cannot cancel after lease expiry", () => {
     workerId: "worker-a"
   }), /lease has expired/);
 });
+
+
+test("validateTaskExecutionRecord normalizes a valid snapshot and rejects malformed persisted fields", async () => {
+  const { validateTaskExecutionRecord } = await import("../lib/work-assistant/task-execution-contract.mjs");
+  const record = createTaskExecution({
+    version: 1, executionId: "validate-record-1", actorId: "actor-1", tenantId: "tenant-1",
+    taskId: "task-1", capabilityId: "notes.read", effect: "read_only",
+    resource: { type: "note", id: "note-1" }, payloadDigest: "a".repeat(64),
+    idempotencyKey: "tenant-1:validate-record-1", now: "2026-12-30T00:00:00Z"
+  });
+  assert.equal(validateTaskExecutionRecord(record).status, "queued");
+  assert.throws(() => validateTaskExecutionRecord({ ...record, tenantId: "" }), /tenantId is invalid/);
+});
