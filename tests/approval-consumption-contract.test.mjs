@@ -24,7 +24,7 @@ test("creates a single-use snapshot only from currently valid approved evidence"
   assert.equal(record.status, "available");
   assert.equal(record.revision, 1);
   assert.equal(record.approvalId, "approval-1");
-  assert.equal(create({ approvalRecord: { ...approvalRecord, decision: "denied" } }).status, "available");
+  assert.throws(() => create({ approvalRecord: { ...approvalRecord, decision: "denied" } }), /only approved evidence/);
 });
 
 test("consumes approval once and returns a stable duplicate for the same operation and digest", () => {
