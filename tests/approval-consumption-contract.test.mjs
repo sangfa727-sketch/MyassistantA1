@@ -42,7 +42,7 @@ test("preserves same-operation idempotency and replay rejection after approval e
   const first = consumeApprovalEvidence(command(create()));
   const expiredAt = "2026-12-29T05:00:00Z";
   const duplicate = consumeApprovalEvidence(command(first.record, {
-    expectedRevision: first.record.revision,
+    expectedRevision: 1,
     now: expiredAt
   }));
   assert.equal(duplicate.status, "duplicate");
@@ -50,7 +50,7 @@ test("preserves same-operation idempotency and replay rejection after approval e
   assert.deepEqual(duplicate.record, first.record);
 
   const replay = consumeApprovalEvidence(command(first.record, {
-    expectedRevision: first.record.revision,
+    expectedRevision: 1,
     operationId: "operation-2",
     now: expiredAt
   }));
