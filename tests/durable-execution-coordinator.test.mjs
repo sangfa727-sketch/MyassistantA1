@@ -96,3 +96,18 @@ test("rejects stale expected revision and accessor-bearing input without invokin
   await assert.rejects(() => coordinateDurableExecution(hostile), /unsupported field or accessor/);
   assert.equal(persisted, 0);
 });
+
+test("ambiguous heartbeat persistence error exposes stable reconciliation identity", async () => {
+  const input = makeInput();
+  input.taskExecutionAdapter.transitionExecution = async () => { throw new Error("write outcome unknown"); };
+  await assert.rejects(() => coordinateDurableExecution(input), (error) => {
+    assert.match(error.message, /write outcome unknown/);
+    assert.equal(error.stage, "execution_persistence");
+    assert.equal(error.executionId, "exec-1");
+    assert.equal(error.operationId, "exec-1:dispatch-lease:4");
+    assert.equal(error.payloadDigest, digest);
+    assert.equal(error.idempotencyKey, "tenant-a:exec-1");
+    assert.equal(error.expectedRevision, input.executionRecord.revision);
+    return true;
+  });
+});
