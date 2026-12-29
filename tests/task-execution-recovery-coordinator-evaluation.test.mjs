@@ -7,13 +7,16 @@ const digest = "e".repeat(64);
 const now = "2026-12-30T10:10:00Z";
 const retryAt = "2026-12-30T10:15:00Z";
 
-function expiredRecord() {
-  let record = createTaskExecution({
-    version: 1, executionId: "recovery-eval-1", actorId: "actor-a", tenantId: "tenant-a",
+function makeRecord(id = "recovery-eval-1") {
+  return createTaskExecution({
+    version: 1, executionId: id, actorId: "actor-a", tenantId: "tenant-a",
     taskId: "task-a", capabilityId: "notes.read", effect: "read_only",
     resource: { type: "note", id: "note-a" }, payloadDigest: digest,
-    idempotencyKey: "tenant-a:recovery-eval-1", maxAttempts: 3, now: "2026-12-30T10:00:00Z"
+    idempotencyKey: "tenant-a:" + id, maxAttempts: 3, now: "2026-12-30T10:00:00Z"
   });
+}
+function expiredRecord() {
+  let record = makeRecord();
   record = transitionTaskExecution(record, {
     action: "claim", expectedRevision: 1, now: "2026-12-30T10:01:00Z",
     workerId: "worker-a", leaseExpiresAt: "2026-12-30T10:05:00Z"
@@ -22,8 +25,12 @@ function expiredRecord() {
     action: "start", expectedRevision: 2, now: "2026-12-30T10:02:00Z", workerId: "worker-a"
   });
 }
-
-function terminalRecord() {\n  const record = createTaskExecution({\n    version: 1, executionId: "recovery-eval-terminal", actorId: "actor-a", tenantId: "tenant-a",\n    taskId: "task-a", capabilityId: "notes.read", effect: "read_only",\n    resource: { type: "note", id: "note-terminal" }, payloadDigest: digest,\n    idempotencyKey: "tenant-a:recovery-eval-terminal", maxAttempts: 3, now: "2026-12-30T10:00:00Z"\n  });\n  return transitionTaskExecution(record, { action: "cancel", expectedRevision: 1, now: "2026-12-30T10:01:00Z" });\n}\n\nfunction adapterFor(record, outcome = "applied") {
+function terminalRecord() {
+  return transitionTaskExecution(makeRecord("recovery-eval-terminal"), {
+    action: "cancel", expectedRevision: 1, now: "2026-12-30T10:01:00Z"
+  });
+}
+function adapterFor(record, outcome = "applied") {
   let calls = 0;
   let stored = record;
   const operations = new Map();
@@ -39,7 +46,7 @@ function terminalRecord() {\n  const record = createTaskExecution({\n    version
         version: 1, status: "not_found", executionId: request.executionId,
         actorId: request.actorId, tenantId: request.tenantId,
         expectedRevision: request.expectedRevision, operationId: request.operationId,
-        payloadDigest: request.payloadDigest, idempotencyKey: request.idempotencyKey
+        payloadDigest: request.payloadDigest, idempotencyKey: request.idempotencyKey, record: null
       };
       if (outcome === "conflict") return {
         version: 1, status: "revision_conflict", executionId: request.executionId,
@@ -66,7 +73,6 @@ function terminalRecord() {\n  const record = createTaskExecution({\n    version
     }
   };
 }
-
 function input(record, persistenceAdapter, observedEffectStatus = "not_started") {
   return { version: 1, record, now, observedEffectStatus, retryAt, persistenceAdapter };
 }
@@ -85,7 +91,7 @@ test("safe expired lease is durably recovered with stable operation and one adap
   assert.equal(adapter.record.idempotencyKey, record.idempotencyKey);
 });
 
-test("same operation duplicate is normalized as recovered without changing operation identity", async () => {
+test("same-operation duplicate is recovered without changing operation identity", async () => {
   const record = expiredRecord();
   const adapter = adapterFor(record);
   const first = await coordinateTaskExecutionRecovery(input(record, adapter));
@@ -107,7 +113,7 @@ test("unknown, accepted, and completed effects never invoke persistence", async 
   assert.equal(adapter.calls, 0);
 });
 
-test("active lease and terminal execution never invoke persistence", async () => {
+test("active leases and terminal executions never invoke persistence", async () => {
   const record = expiredRecord();
   const adapter = adapterFor(record);
   const active = await coordinateTaskExecutionRecovery({
@@ -115,6 +121,9 @@ test("active lease and terminal execution never invoke persistence", async () =>
   });
   assert.equal(active.assessment.decision, "lease_active");
   assert.equal(active.status, "not_required");
+  const terminal = await coordinateTaskExecutionRecovery(input(terminalRecord(), adapter));
+  assert.equal(terminal.assessment.decision, "terminal");
+  assert.equal(terminal.status, "not_required");
   assert.equal(adapter.calls, 0);
 });
 
