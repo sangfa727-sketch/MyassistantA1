@@ -92,6 +92,14 @@ test("blocks execution identity, resource, task, capability and digest substitut
   assert.equal(calls, 0);
 });
 
+test("binds authorization evaluation time to the dispatch time", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const stale = input({ now: "2026-12-29T10:07:00Z" });
+  await assert.rejects(() => dispatchAuthorizedTask(port, stale), /authorization time must exactly match/);
+  assert.equal(calls, 0);
+});
+
 test("requires a running execution with a live worker lease", async () => {
   const port = dispatcher(async (request) => success(request));
   await assert.rejects(() => dispatchAuthorizedTask(port, input({ execution: execution({ status: "claimed" }) })), /running record/);
