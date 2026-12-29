@@ -50,7 +50,7 @@ const execution = (overrides = {}) => ({
   idempotencyKey: "tenant-a:exec-1", status: "running", attempt: 1, revision: 3,
   workerId: "worker-1", leaseExpiresAt: "2026-12-29T10:09:00Z", ...overrides
 });
-const input = (overrides = {}) => ({ version: 1, authorizationInput: authorizationInput(), execution: execution(), approvalConsumptionRecord, now, ...overrides });
+const input = (overrides = {}) => ({ version: 1, authorizationInput: authorizationInput(), execution: execution(), approvalConsumptionRecord, approvalConsumptionExpectedRevision: 1, now, ...overrides });
 const success = (request) => ({
   version: 1, status: "accepted", executionId: request.executionId,
   idempotencyKey: request.idempotencyKey, dispatchId: "dispatch-1"
@@ -186,7 +186,7 @@ test("blocks stale consumption revisions and rejects accessor-backed revision wi
   let calls = 0;
   const port = dispatcher(async (request) => { calls++; return success(request); });
   const stale = await dispatchAuthorizedTask(port, input({
-    approvalConsumptionRecord: { ...approvalConsumptionRecord, revision: 2 }
+    approvalConsumptionRecord, approvalConsumptionExpectedRevision: 2
   }));
   assert.equal(stale.status, "blocked");
   assert.equal(stale.reason, "approval_consumption_revision_conflict");
