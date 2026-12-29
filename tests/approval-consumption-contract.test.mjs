@@ -81,6 +81,22 @@ test("rejects stale revisions and evidence outside its validity window", () => {
   assert.equal(consumeApprovalEvidence(command(record, { now: "2026-12-29T02:59:59Z" })).status, "approval_expired_or_not_yet_valid");
 });
 
+test("rejects forged consumed snapshots with invalid revision or consumption timestamps", () => {
+  const first = consumeApprovalEvidence(command(create()));
+  assert.throws(() => consumeApprovalEvidence(command({
+    ...first.record,
+    revision: 1
+  })), /advanced revision/);
+  assert.throws(() => consumeApprovalEvidence(command({
+    ...first.record,
+    consumedAt: "2026-12-29T02:59:59Z"
+  })), /validity window/);
+  assert.throws(() => consumeApprovalEvidence(command({
+    ...first.record,
+    consumedAt: "2026-12-29T05:00:00Z"
+  })), /validity window/);
+});
+
 test("rejects malformed, unknown and accessor properties without invoking getters", () => {
   assert.throws(() => create({ approvalRecord: { ...approvalRecord, extra: true } }), /unsupported field/);
   const record = create();
