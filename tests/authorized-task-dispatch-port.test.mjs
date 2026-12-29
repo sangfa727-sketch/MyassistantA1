@@ -160,6 +160,27 @@ test("rejects mismatched dispatcher acknowledgements", async () => {
   await assert.rejects(() => dispatchAuthorizedTask(port, input()), /invalid or mismatched result/);
 });
 
+test("allows read-only dispatch without approval consumption", async () => {
+  let calls = 0;
+  const readCapability = { ...capability, id: "notes.read", effect: "read_only", approval: "none" };
+  const readAction = { ...action, capabilityId: "notes.read", effect: "read_only" };
+  const readRequest = { ...permissionRequest, capabilityId: "notes.read", effect: "read_only", approvalLevel: "none" };
+  const auth = authorizationInput();
+  auth.capabilityCatalog = { version: 1, capabilities: [readCapability] };
+  auth.action = readAction;
+  auth.permissionRequest = readRequest;
+  auth.approvalRecord = null;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const result = await dispatchAuthorizedTask(port, input({
+    authorizationInput: auth,
+    execution: execution({ capabilityId: "notes.read", effect: "read_only" }),
+    approvalConsumptionRecord: null
+  }));
+  assert.equal(result.status, "dispatched");
+  assert.equal(result.approvalConsumption, null);
+  assert.equal(calls, 1);
+});
+
 test("requires matching single-use consumption before invoking dispatcher", async () => {
   let calls = 0;
   const port = dispatcher(async (request) => { calls++; return success(request); });
