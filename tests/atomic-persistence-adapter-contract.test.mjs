@@ -54,7 +54,13 @@ test("returns normalized conflict and duplicate outcomes without retrying", asyn
       expectedRevision: request.expectedRevision, actualRevision: 6 };
   }};
   assert.equal((await applyAtomicWrite(adapter, proposal())).status, "conflict");
-  assert.equal(calls, 1);
+  const duplicateAdapter = { version: 1, async applyAtomicWrite(request) {
+    calls += 1;
+    return { version: 1, operationId: request.operationId, status: "duplicate",
+      expectedRevision: request.expectedRevision, actualRevision: request.nextRevision };
+  }};
+  assert.equal((await applyAtomicWrite(duplicateAdapter, proposal())).status, "duplicate");
+  assert.equal(calls, 2);
 });
 
 test("rejects invalid adapter shape and version", () => {
