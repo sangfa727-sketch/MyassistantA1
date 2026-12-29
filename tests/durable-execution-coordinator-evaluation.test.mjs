@@ -64,6 +64,14 @@ test("evaluation: tenant/resource substitution is blocked before heartbeat", asy
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "execution_authorization_mismatch");
   assert.equal(writes, 0);
+
+  const resourceInput = fixture({ executionRecord: { ...runningRecord(), resource: { type: "note", id: "note-other" } } });
+  let resourceWrites = 0;
+  resourceInput.taskExecutionAdapter.transitionExecution = async () => { resourceWrites++; };
+  const resourceResult = await coordinateDurableExecution(resourceInput);
+  assert.equal(resourceResult.status, "blocked");
+  assert.equal(resourceResult.reason, "execution_authorization_mismatch");
+  assert.equal(resourceWrites, 0);
 });
 
 test("evaluation: revision conflict never reaches dispatcher", async () => {
