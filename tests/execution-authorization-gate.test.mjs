@@ -95,7 +95,7 @@ test("read-only capability can pass without an approval record", () => {
 test("rejects malformed envelopes, unknown keys and accessor properties without invoking getters", () => {
   assert.throws(() => evaluateExecutionAuthorization({ ...base(), bypass: true }), /unsupported field/);
   let invoked = false;
-  const hostile = base();
+  const hostile = base({ action: { ...action } });
   Object.defineProperty(hostile.action, "taskId", { enumerable: true, get() { invoked = true; return "attacker"; } });
   assert.throws(() => evaluateExecutionAuthorization(hostile), /accessor/);
   assert.equal(invoked, false);
