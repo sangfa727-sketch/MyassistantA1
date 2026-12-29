@@ -108,7 +108,7 @@ test("validates stale-revision and replay outcomes against returned durable stat
   assert.equal(replay.status, "replay_rejected");
 });
 
-test("blocks mismatched tenant/action before adapter dispatch", async () => {
+test("validates a tenant/action mismatch outcome without accepting consumption", async () => {
   let calls = 0;
   const adapter = { version: 1, async consumeApproval(request) { calls += 1; return apply(request); }};
   const result = await consumeApprovalEvidenceDurably(adapter, command({ tenantId: "tenant-b" }));
