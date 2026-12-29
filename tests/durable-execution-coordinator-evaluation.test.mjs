@@ -127,7 +127,7 @@ test("evaluation: approval-required authorization blocks without durable approva
   const approvalAction = { taskId: "send-note", capabilityId: "notes.read", effect: "external_action", resource, payloadDigest: digest };
   const approvalRequest = { ...permissionRequest, taskId: "send-note", effect: "external_action", approvalLevel: "user_confirmation" };
   input.authorizationInput = auth({ capabilityCatalog: { version: 1, capabilities: [approvalCapability] }, action: approvalAction, permissionRequest: approvalRequest,
-    approvalRecord: { version: 1, approvalId: "approval-1", requestId: "req-1", actorId: "user-1", tenantId: "tenant-a", taskId: "send-note", capabilityId: "notes.read", effect: "external_action", approvalLevel: "user_confirmation", resource, payloadDigest: digest, status: "approved", approvedBy: "user-2", createdAt: "2026-12-29T10:01:00Z", expiresAt: "2026-12-29T10:09:00Z" } });
+    approvalRecord: { version: 1, approvalId: "approval-1", requestId: "req-1", actorId: "user-1", tenantId: "tenant-a", taskId: "send-note", capabilityId: "notes.read", effect: "external_action", approvalLevel: "user_confirmation", resource, payloadDigest: digest, decision: "approved", approverId: "user-2", decidedAt: "2026-12-29T10:01:00Z", expiresAt: "2026-12-29T10:09:00Z" } });
   let writes = 0, dispatches = 0;
   input.taskExecutionAdapter.transitionExecution = async () => { writes++; };
   input.dispatcher.dispatch = async () => { dispatches++; };
