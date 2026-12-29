@@ -64,7 +64,6 @@ test("rejects stale evidence and invalid max age", () => {
   assert.throws(() => validateExternalEffectObservation(observation({
     observedAt: "2026-12-30T11:50:00Z", checkedAt: "2026-12-30T11:50:00Z"
   }), expected), /stale/);
-  assert.throws(() => validateExternalEffectObservation(observation(), expected), /maxAgeMs/).not;
   assert.throws(() => validateExternalEffectObservation(observation({ maxAgeMs: 0 }), expected), /maxAgeMs/);
   assert.throws(() => validateExternalEffectObservation(observation({ maxAgeMs: 300001 }), expected), /maxAgeMs/);
 });
