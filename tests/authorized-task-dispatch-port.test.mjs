@@ -290,8 +290,12 @@ test("durable adapter failures propagate before dispatch without retry", async (
 test("durable same-operation duplicate can dispatch for idempotent reconciliation", async () => {
   let calls = 0;
   const adapter = durableAdapter(async (request) => {
-    const consumedRecord = { ...request.record, status: "consumed", revision: 2,
-      operationId: request.operationId, consumedPayloadDigest: request.payloadDigest };
+    const consumedRecord = consumeApprovalEvidence({
+      version: 1, record: request.record, expectedRevision: request.expectedRevision,
+      operationId: request.operationId, actorId: request.actorId, tenantId: request.tenantId,
+      taskId: request.taskId, capabilityId: request.capabilityId, effect: request.effect,
+      resource: request.resource, payloadDigest: request.payloadDigest, now: request.now
+    }).record;
     return { version: 1, status: "duplicate", approvalId: request.approvalId, tenantId: request.tenantId,
       expectedRevision: request.expectedRevision, operationId: request.operationId,
       payloadDigest: request.payloadDigest, record: consumedRecord };
