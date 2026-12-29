@@ -38,7 +38,7 @@ test("dispatches one immutable, normalized request and validates applied result"
 
 test("supports class prototype methods and preserves adapter this binding", async () => {
   class Adapter {
-    constructor() { this.calls = 0; }
+    constructor() { this.version = 1; this.calls = 0; }
     async applyAtomicWrite(request) { this.calls += 1; return applied(request); }
   }
   const adapter = new Adapter();
