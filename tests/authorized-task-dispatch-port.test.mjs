@@ -56,6 +56,7 @@ const success = (request) => ({
   idempotencyKey: request.idempotencyKey, dispatchId: "dispatch-1"
 });
 const dispatcher = (run) => ({ version: 1, dispatch: run });
+const durableAdapter = (run) => ({ version: 1, consumeApproval: run });
 
 test("dispatches exactly one immutable request only after authorization and execution binding", async () => {
   let calls = 0;
@@ -237,4 +238,93 @@ test("rejects accessors and unsupported envelope fields without invoking getters
   const port = dispatcher(async (request) => success(request));
   await assert.rejects(() => dispatchAuthorizedTask(port, hostile), /unsupported field or accessor/);
   assert.equal(invoked, false);
+});
+
+
+test("durably consumes approval before dispatch and passes the committed snapshot", async () => {
+  const order = [];
+  const adapter = durableAdapter(async (request) => {
+    order.push("consume");
+    assert.equal(request.operationId, "exec-1");
+    assert.equal(request.expectedRevision, 1);
+    const consumed = consumeApprovalEvidence({
+      version: 1, record: request.record, expectedRevision: request.expectedRevision,
+      operationId: request.operationId, actorId: request.actorId, tenantId: request.tenantId,
+      taskId: request.taskId, capabilityId: request.capabilityId, effect: request.effect,
+      resource: request.resource, payloadDigest: request.payloadDigest, now: request.now
+    });
+    return { version: 1, status: "consumed", approvalId: request.approvalId, tenantId: request.tenantId,
+      expectedRevision: request.expectedRevision, operationId: request.operationId,
+      payloadDigest: request.payloadDigest, record: consumed.record };
+  });
+  const port = dispatcher(async (request) => { order.push("dispatch"); assert.equal(request.approvalConsumption.status, "consumed"); return success(request); });
+  const result = await dispatchAuthorizedTask(port, input({ approvalConsumptionAdapter: adapter }));
+  assert.equal(result.status, "dispatched");
+  assert.deepEqual(order, ["consume", "dispatch"]);
+});
+
+test("durable consumption rejection blocks dispatch", async () => {
+  let calls = 0;
+  const adapter = durableAdapter(async (request) => ({
+    version: 1, status: "revision_conflict", approvalId: request.approvalId, tenantId: request.tenantId,
+    expectedRevision: request.expectedRevision, operationId: request.operationId,
+    payloadDigest: request.payloadDigest, record: { ...request.record, revision: 2 }
+  }));
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const result = await dispatchAuthorizedTask(port, input({ approvalConsumptionAdapter: adapter }));
+  assert.equal(result.status, "blocked");
+  assert.equal(result.reason, "approval_consumption_revision_conflict");
+  assert.equal(calls, 0);
+});
+
+test("durable adapter failures propagate before dispatch without retry", async () => {
+  let consumes = 0;
+  let dispatches = 0;
+  const adapter = durableAdapter(async () => { consumes++; throw new Error("durable store unavailable"); });
+  const port = dispatcher(async (request) => { dispatches++; return success(request); });
+  await assert.rejects(() => dispatchAuthorizedTask(port, input({ approvalConsumptionAdapter: adapter })), /durable store unavailable/);
+  assert.equal(consumes, 1);
+  assert.equal(dispatches, 0);
+});
+
+test("durable same-operation duplicate can dispatch for idempotent reconciliation", async () => {
+  let calls = 0;
+  const adapter = durableAdapter(async (request) => {
+    const consumedRecord = { ...request.record, status: "consumed", revision: 2,
+      operationId: request.operationId, consumedPayloadDigest: request.payloadDigest };
+    return { version: 1, status: "duplicate", approvalId: request.approvalId, tenantId: request.tenantId,
+      expectedRevision: request.expectedRevision, operationId: request.operationId,
+      payloadDigest: request.payloadDigest, record: consumedRecord };
+  });
+  const port = dispatcher(async (request) => { calls++; assert.equal(request.approvalConsumption.status, "duplicate"); return success(request); });
+  const result = await dispatchAuthorizedTask(port, input({ approvalConsumptionAdapter: adapter }));
+  assert.equal(result.status, "dispatched");
+  assert.equal(result.approvalConsumption.status, "duplicate");
+  assert.equal(calls, 1);
+});
+
+test("rejects invalid durable adapter before dispatch", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  await assert.rejects(() => dispatchAuthorizedTask(port, input({ approvalConsumptionAdapter: { version: 2, consumeApproval() {} } })), /version/);
+  assert.equal(calls, 0);
+});
+
+test("does not require durable adapter for approval-free read-only dispatch", async () => {
+  let calls = 0;
+  const readCapability = { ...capability, id: "notes.read", effect: "read_only", approval: "none" };
+  const readAction = { ...action, capabilityId: "notes.read", effect: "read_only" };
+  const readRequest = { ...permissionRequest, capabilityId: "notes.read", effect: "read_only", approvalLevel: "none" };
+  const auth = authorizationInput();
+  auth.capabilityCatalog = { version: 1, capabilities: [readCapability] };
+  auth.action = readAction;
+  auth.permissionRequest = readRequest;
+  auth.approvalRecord = null;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const result = await dispatchAuthorizedTask(port, input({
+    authorizationInput: auth, execution: execution({ capabilityId: "notes.read", effect: "read_only" }),
+    approvalConsumptionRecord: null, approvalConsumptionAdapter: { invalid: true }
+  }));
+  assert.equal(result.status, "dispatched");
+  assert.equal(calls, 1);
 });
