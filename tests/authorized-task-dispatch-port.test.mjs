@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dispatchAuthorizedTask, validateTaskDispatcher } from "../lib/work-assistant/authorized-task-dispatch-port.mjs";
+import { createApprovalConsumption, consumeApprovalEvidence } from "../lib/work-assistant/approval-consumption-contract.mjs";
 
 const now = "2026-12-29T10:04:00Z";
 const digest = "a".repeat(64);
@@ -35,6 +36,7 @@ const approvalRecord = {
   payloadDigest: digest, decision: "approved", approverId: "user-1",
   decidedAt: "2026-12-29T10:02:00Z", expiresAt: "2026-12-29T10:08:00Z"
 };
+const approvalConsumptionRecord = createApprovalConsumption({ version: 1, approvalRecord, now });
 const authorizationInput = () => ({
   version: 1, identity, membership,
   requestedScope: { version: 1, actorId: "user-1", tenantId: "tenant-a", sessionId: "session-1", resourceType: "note", resourceId: "note-1" },
@@ -48,7 +50,7 @@ const execution = (overrides = {}) => ({
   idempotencyKey: "tenant-a:exec-1", status: "running", attempt: 1, revision: 3,
   workerId: "worker-1", leaseExpiresAt: "2026-12-29T10:09:00Z", ...overrides
 });
-const input = (overrides = {}) => ({ version: 1, authorizationInput: authorizationInput(), execution: execution(), now, ...overrides });
+const input = (overrides = {}) => ({ version: 1, authorizationInput: authorizationInput(), execution: execution(), approvalConsumptionRecord, approvalConsumptionExpectedRevision: 1, now, ...overrides });
 const success = (request) => ({
   version: 1, status: "accepted", executionId: request.executionId,
   idempotencyKey: request.idempotencyKey, dispatchId: "dispatch-1"
@@ -64,6 +66,9 @@ test("dispatches exactly one immutable request only after authorization and exec
   assert.equal(result.dispatchId, "dispatch-1");
   assert.equal(calls, 1);
   assert.equal(received.authorization.approvalStatus, "approved");
+  assert.equal(received.approvalConsumption.status, "consumed");
+  assert.equal(received.approvalConsumption.record.operationId, "exec-1");
+  assert.equal(result.approvalConsumption.status, "consumed");
   assert.equal(Object.isFrozen(received), true);
   assert.equal(Object.isFrozen(received.resource), true);
 });
@@ -137,9 +142,92 @@ test("propagates ambiguous failures without retrying", async () => {
   assert.equal(calls, 1);
 });
 
+test("attaches the consumed snapshot to ambiguous dispatch errors for reconciliation", async () => {
+  const port = dispatcher(async () => { throw new Error("transport outcome unknown"); });
+  await assert.rejects(async () => {
+    try {
+      await dispatchAuthorizedTask(port, input());
+    } catch (error) {
+      assert.equal(error.approvalConsumption.status, "consumed");
+      assert.equal(error.approvalConsumption.record.operationId, "exec-1");
+      throw error;
+    }
+  }, /transport outcome unknown/);
+});
+
 test("rejects mismatched dispatcher acknowledgements", async () => {
   const port = dispatcher(async (request) => ({ ...success(request), executionId: "other-execution" }));
   await assert.rejects(() => dispatchAuthorizedTask(port, input()), /invalid or mismatched result/);
+});
+
+test("allows read-only dispatch without approval consumption", async () => {
+  let calls = 0;
+  const readCapability = { ...capability, id: "notes.read", effect: "read_only", approval: "none" };
+  const readAction = { ...action, capabilityId: "notes.read", effect: "read_only" };
+  const readRequest = { ...permissionRequest, capabilityId: "notes.read", effect: "read_only", approvalLevel: "none" };
+  const auth = authorizationInput();
+  auth.capabilityCatalog = { version: 1, capabilities: [readCapability] };
+  auth.action = readAction;
+  auth.permissionRequest = readRequest;
+  auth.approvalRecord = null;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const result = await dispatchAuthorizedTask(port, input({
+    authorizationInput: auth,
+    execution: execution({ capabilityId: "notes.read", effect: "read_only" }),
+    approvalConsumptionRecord: null
+  }));
+  assert.equal(result.status, "dispatched");
+  assert.equal(result.approvalConsumption, null);
+  assert.equal(calls, 1);
+});
+
+test("requires matching single-use consumption before invoking dispatcher", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const missing = await dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: null }));
+  assert.equal(missing.status, "blocked");
+  assert.equal(missing.reason, "approval_consumption_required");
+  assert.equal(calls, 0);
+  const wrongEvidence = { ...approvalConsumptionRecord, approvalId: "other-approval" };
+  const mismatch = await dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: wrongEvidence }));
+  assert.equal(mismatch.reason, "approval_consumption_evidence_mismatch");
+  assert.equal(calls, 0);
+});
+
+test("rejects replay under another execution and allows same-execution idempotent retry", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const consumed = consumeApprovalEvidence({
+    version: 1, record: approvalConsumptionRecord, expectedRevision: 1,
+    operationId: "exec-1", actorId: "user-1", tenantId: "tenant-a", taskId: "create-note",
+    capabilityId: "notes.create", effect: "draft_write", resource: { type: "note", id: "note-1" },
+    payloadDigest: digest, now
+  }).record;
+  const duplicate = await dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: consumed }));
+  assert.equal(duplicate.status, "dispatched");
+  assert.equal(duplicate.approvalConsumption.status, "duplicate");
+  assert.equal(calls, 1);
+  const replay = await dispatchAuthorizedTask(port, input({
+    execution: execution({ executionId: "exec-2", idempotencyKey: "tenant-a:exec-2" }),
+    approvalConsumptionRecord: consumed
+  }));
+  assert.equal(replay.status, "blocked");
+  assert.equal(replay.reason, "approval_consumption_replay_rejected");
+  assert.equal(calls, 1);
+});
+
+test("blocks stale consumption revisions and rejects accessor-backed revision without dispatch", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const stale = await dispatchAuthorizedTask(port, input({
+    approvalConsumptionRecord, approvalConsumptionExpectedRevision: 2
+  }));
+  assert.equal(stale.status, "blocked");
+  assert.equal(stale.reason, "approval_consumption_revision_conflict");
+  const hostile = { ...approvalConsumptionRecord };
+  Object.defineProperty(hostile, "revision", { enumerable: true, get() { throw new Error("getter invoked"); } });
+  await assert.rejects(() => dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: hostile })), /unsupported field or accessor/);
+  assert.equal(calls, 0);
 });
 
 test("rejects accessors and unsupported envelope fields without invoking getters", async () => {

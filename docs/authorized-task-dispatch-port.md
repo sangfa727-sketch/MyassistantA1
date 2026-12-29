@@ -2,24 +2,33 @@
 
 ## Purpose
 
-Provide a narrow provider-neutral boundary between the existing execution authorization gate and a task dispatch implementation. A dispatch is eligible only when the authorization gate allows the exact actor, tenant, task, capability, effect, resource and payload digest, and the matching task execution is already in the `running` state under a live worker lease.
+Provide a provider-neutral boundary between execution authorization, single-use approval consumption, and task dispatch. Dispatch is eligible only when the exact actor, tenant, task, capability, effect, resource, payload digest, and running execution lease all match.
 
-## Contract
+## Dispatch sequence
 
-- Validate a versioned dispatcher with a `dispatch(request)` method without invoking it during validation.
-- Re-evaluate the authorization input immediately before dispatch.
-- Require the execution snapshot to be version 1, running, revisioned, attempt-bounded and bound to the same actor/tenant/task/capability/effect/resource/digest.
-- Reject an expired worker lease before invoking the dispatcher.
-- Freeze the dispatch request and nested resource/authorization snapshots.
-- Invoke the dispatcher exactly once and validate its acknowledgement against execution ID and idempotency key.
-- Propagate ambiguous adapter failures without automatic retry. Reconcile using the same execution ID and idempotency key before any retry.
+1. Validate the dispatcher and immutable running execution snapshot.
+2. Re-evaluate actor/tenant scope, capability policy, permission request, and approval evidence at the dispatch timestamp.
+3. Bind the authorization decision to the execution actor, tenant, task, capability, effect, resource, and payload digest.
+4. For `approved` actions, require the matching approval-consumption snapshot and an explicit caller-supplied expected revision.
+5. Consume the approval using `executionId` as the immutable `operationId`. A first consumption or same-operation duplicate may proceed; stale revisions, expired evidence, binding mismatch, and replay by another execution are blocked before dispatcher invocation.
+6. Invoke the dispatcher once and validate its acknowledgement against execution ID and idempotency key.
+
+For `not_required` approvals, no consumption snapshot is accepted or required.
+
+## Retry and failure semantics
+
+- Same execution ID + same payload digest is the only approval-consumption duplicate eligible for adapter reconciliation.
+- A different execution ID cannot reuse the consumed approval.
+- The dispatcher is never automatically retried.
+- If dispatch throws after consumption, the error carries the immutable `approvalConsumption` result so the caller can reconcile/persist it. Any retry must use the same execution ID and idempotency key; the dispatcher must provide durable idempotency.
+- Callers must persist the returned consumption snapshot with an atomic compare-and-swap before treating it as durable state. This pure contract alone cannot prevent two processes from racing on the same available snapshot.
 
 ## Safety boundary
 
-This is a provider-neutral dispatch port contract, not a production worker or tool runtime. It does not create or transition execution records, persist dispatch state, authenticate workers, verify cryptographic identity, enforce resource ownership, guarantee durable idempotency, or guarantee exactly-once external effects. The dispatcher implementation must independently enforce server-side actor/tenant policy, current resource authorization, durable idempotency keyed to immutable payload digest, audit logging, and external-effect reconciliation. Authorization and approval must be rechecked immediately before the effect.
+This is a deterministic in-process integration contract, not a production authorization or worker runtime. It does not persist consumption, authenticate identity or workers, prove resource ownership, enforce database tenant predicates, provide cross-process single-use guarantees, or guarantee exactly-once external effects. Production integration must atomically consume the approval under tenant/approval identity and expected revision, enforce a tenant-scoped unique operation key bound to the payload digest, durably audit the result, and recheck current policy immediately before effects.
 
 No database, schema, migration, RLS policy, production data, or external service is changed.
 
 ## Evaluation
 
-Tests cover valid one-call dispatch, denied authorization, actor/tenant/task/capability/resource/digest substitution, non-running or expired executions, malformed dispatcher ports, prototype methods and `this` binding, immutable request snapshots, mismatched acknowledgements, hostile accessors, and ambiguous failure without retry.
+Tests cover authorized one-call dispatch, required/mismatched consumption evidence, exact execution binding, same-operation duplicate, cross-execution replay rejection, stale revision, hostile accessors, read-only no-approval flow, invalid leases, denied authorization, ambiguous dispatcher failure with recovery evidence, and acknowledgement validation.
