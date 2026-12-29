@@ -226,7 +226,7 @@ test("blocks stale consumption revisions and rejects accessor-backed revision wi
   assert.equal(stale.reason, "approval_consumption_revision_conflict");
   const hostile = { ...approvalConsumptionRecord };
   Object.defineProperty(hostile, "revision", { enumerable: true, get() { throw new Error("getter invoked"); } });
-  await assert.rejects(() => dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: hostile })), /own data property/);
+  await assert.rejects(() => dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: hostile })), /unsupported field or accessor/);
   assert.equal(calls, 0);
 });
 
