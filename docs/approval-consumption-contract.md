@@ -9,8 +9,9 @@ Model approval evidence as a single-use authorization resource. A valid approval
 - Create an available consumption snapshot only from currently valid `approved` evidence.
 - Consume with an expected revision and exact action binding.
 - The first valid operation changes the snapshot to `consumed` and increments its revision.
-- Repeating the same operation ID and payload digest returns `duplicate` without changing state.
-- Any different operation attempting to reuse consumed evidence is rejected as `replay_rejected`.
+- Repeating the same operation ID and payload digest returns `duplicate` without changing state, including after the approval expiry time; the already-committed result remains idempotently observable.
+- Any different operation attempting to reuse consumed evidence is rejected as `replay_rejected`, including after expiry.
+- Expiry gates only the initial transition from `available` to `consumed`; it does not invalidate a committed consumption record.
 - Stale revisions, expired evidence, and cross-scope/action substitutions are rejected.
 
 ## Production boundary
