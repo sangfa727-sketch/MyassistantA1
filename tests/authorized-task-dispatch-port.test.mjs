@@ -142,6 +142,19 @@ test("propagates ambiguous failures without retrying", async () => {
   assert.equal(calls, 1);
 });
 
+test("attaches the consumed snapshot to ambiguous dispatch errors for reconciliation", async () => {
+  const port = dispatcher(async () => { throw new Error("transport outcome unknown"); });
+  await assert.rejects(async () => {
+    try {
+      await dispatchAuthorizedTask(port, input());
+    } catch (error) {
+      assert.equal(error.approvalConsumption.status, "consumed");
+      assert.equal(error.approvalConsumption.record.operationId, "exec-1");
+      throw error;
+    }
+  }, /transport outcome unknown/);
+});
+
 test("rejects mismatched dispatcher acknowledgements", async () => {
   const port = dispatcher(async (request) => ({ ...success(request), executionId: "other-execution" }));
   await assert.rejects(() => dispatchAuthorizedTask(port, input()), /invalid or mismatched result/);
