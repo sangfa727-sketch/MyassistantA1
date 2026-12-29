@@ -147,6 +147,55 @@ test("rejects mismatched dispatcher acknowledgements", async () => {
   await assert.rejects(() => dispatchAuthorizedTask(port, input()), /invalid or mismatched result/);
 });
 
+test("requires matching single-use consumption before invoking dispatcher", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const missing = await dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: null }));
+  assert.equal(missing.status, "blocked");
+  assert.equal(missing.reason, "approval_consumption_required");
+  assert.equal(calls, 0);
+  const wrongEvidence = { ...approvalConsumptionRecord, approvalId: "other-approval" };
+  const mismatch = await dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: wrongEvidence }));
+  assert.equal(mismatch.reason, "approval_consumption_evidence_mismatch");
+  assert.equal(calls, 0);
+});
+
+test("rejects replay under another execution and allows same-execution idempotent retry", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const consumed = consumeApprovalEvidence({
+    version: 1, record: approvalConsumptionRecord, expectedRevision: 1,
+    operationId: "exec-1", actorId: "user-1", tenantId: "tenant-a", taskId: "create-note",
+    capabilityId: "notes.create", effect: "draft_write", resource: { type: "note", id: "note-1" },
+    payloadDigest: digest, now
+  }).record;
+  const duplicate = await dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: consumed }));
+  assert.equal(duplicate.status, "dispatched");
+  assert.equal(duplicate.approvalConsumption.status, "duplicate");
+  assert.equal(calls, 1);
+  const replay = await dispatchAuthorizedTask(port, input({
+    execution: execution({ executionId: "exec-2", idempotencyKey: "tenant-a:exec-2" }),
+    approvalConsumptionRecord: consumed
+  }));
+  assert.equal(replay.status, "blocked");
+  assert.equal(replay.reason, "approval_consumption_replay_rejected");
+  assert.equal(calls, 1);
+});
+
+test("blocks stale consumption revisions and rejects accessor-backed revision without dispatch", async () => {
+  let calls = 0;
+  const port = dispatcher(async (request) => { calls++; return success(request); });
+  const stale = await dispatchAuthorizedTask(port, input({
+    approvalConsumptionRecord: { ...approvalConsumptionRecord, revision: 2 }
+  }));
+  assert.equal(stale.status, "blocked");
+  assert.equal(stale.reason, "approval_consumption_revision_conflict");
+  const hostile = { ...approvalConsumptionRecord };
+  Object.defineProperty(hostile, "revision", { enumerable: true, get() { throw new Error("getter invoked"); } });
+  await assert.rejects(() => dispatchAuthorizedTask(port, input({ approvalConsumptionRecord: hostile })), /own data property/);
+  assert.equal(calls, 0);
+});
+
 test("rejects accessors and unsupported envelope fields without invoking getters", async () => {
   let invoked = false;
   const hostile = input();
