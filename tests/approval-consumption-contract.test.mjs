@@ -38,6 +38,27 @@ test("consumes approval once and returns a stable duplicate for the same operati
   assert.deepEqual(duplicate.record, first.record);
 });
 
+test("preserves same-operation idempotency and replay rejection after approval expiry", () => {
+  const first = consumeApprovalEvidence(command(create()));
+  const expiredAt = "2026-12-29T05:00:00Z";
+  const duplicate = consumeApprovalEvidence(command(first.record, {
+    expectedRevision: first.record.revision,
+    now: expiredAt
+  }));
+  assert.equal(duplicate.status, "duplicate");
+  assert.equal(duplicate.consumed, true);
+  assert.deepEqual(duplicate.record, first.record);
+
+  const replay = consumeApprovalEvidence(command(first.record, {
+    expectedRevision: first.record.revision,
+    operationId: "operation-2",
+    now: expiredAt
+  }));
+  assert.equal(replay.status, "replay_rejected");
+  assert.equal(replay.consumed, false);
+  assert.deepEqual(replay.record, first.record);
+});
+
 test("rejects reuse by another operation or payload digest", () => {
   const first = consumeApprovalEvidence(command(create()));
   assert.equal(consumeApprovalEvidence(command(first.record, { expectedRevision: 2, operationId: "operation-2" })).status, "replay_rejected");
