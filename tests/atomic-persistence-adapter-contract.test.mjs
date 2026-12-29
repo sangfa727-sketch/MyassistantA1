@@ -97,3 +97,12 @@ test("rejects proposal accessors without invoking them", async () => {
   await assert.rejects(applyAtomicWrite(adapter, hostile), /accessors/);
   assert.equal(invoked, false);
 });
+
+test("rejects nested scope accessors without invoking them", async () => {
+  let invoked = false;
+  const hostileScope = { version: 1, actorId: "actor-1", resourceType: "work_context", resourceId: "ctx-1" };
+  Object.defineProperty(hostileScope, "tenantId", { enumerable: true, get() { invoked = true; return "tenant-1"; } });
+  const adapter = { version: 1, applyAtomicWrite() { throw new Error("must not execute"); } };
+  await assert.rejects(applyAtomicWrite(adapter, proposal({ scope: hostileScope })), /accessors/);
+  assert.equal(invoked, false);
+});
