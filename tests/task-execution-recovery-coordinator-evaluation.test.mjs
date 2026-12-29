@@ -23,7 +23,7 @@ function expiredRecord() {
   });
 }
 
-function adapterFor(record, outcome = "applied") {
+function terminalRecord() {\n  const record = createTaskExecution({\n    version: 1, executionId: "recovery-eval-terminal", actorId: "actor-a", tenantId: "tenant-a",\n    taskId: "task-a", capabilityId: "notes.read", effect: "read_only",\n    resource: { type: "note", id: "note-terminal" }, payloadDigest: digest,\n    idempotencyKey: "tenant-a:recovery-eval-terminal", maxAttempts: 3, now: "2026-12-30T10:00:00Z"\n  });\n  return transitionTaskExecution(record, { action: "cancel", expectedRevision: 1, now: "2026-12-30T10:01:00Z" });\n}\n\nfunction adapterFor(record, outcome = "applied") {
   let calls = 0;
   let stored = record;
   const operations = new Map();
