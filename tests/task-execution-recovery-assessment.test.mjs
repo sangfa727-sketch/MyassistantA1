@@ -31,6 +31,14 @@ test("retry_wait remains blocked until retryAt", () => {
   assert.equal(assessTaskExecutionRecovery({ ...base, record }).decision, "wait_until_retry");
   assert.equal(assessTaskExecutionRecovery({ ...base, now: "2026-12-30T00:10:00Z", record }).decision, "ready_to_claim");
 });
+test("queued or retry_wait work with ambiguous external effect requires reconciliation", () => {
+  const record = queued();
+  for (const observedEffectStatus of ["unknown", "accepted", "completed"]) {
+    const result = assessTaskExecutionRecovery({ ...base, observedEffectStatus, record });
+    assert.equal(result.decision, "reconciliation_required");
+    assert.equal(result.command, undefined);
+  }
+});
 test("unexpired lease is not reclaimed", () => {
   const result = assessTaskExecutionRecovery({ ...base, now: "2026-12-30T00:04:00Z", record: leased() });
   assert.equal(result.decision, "lease_active");
