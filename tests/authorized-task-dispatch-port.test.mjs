@@ -20,7 +20,7 @@ const action = {
 };
 const capability = {
   id: "notes.create", name: "Create note", description: "Create a draft note",
-  intents: ["note"], effect: "draft_write", approval: "user_confirmation", enabled: true
+  intents: ["recordkeeping"], effect: "draft_write", approval: "user_confirmation", enabled: true
 };
 const permissionRequest = {
   version: 1, requestId: "req-1", actorId: "user-1", tenantId: "tenant-a", taskId: "create-note",
