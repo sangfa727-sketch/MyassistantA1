@@ -9,5 +9,5 @@ test("evidence migration strips inherited/default table ACL grants before DBA pr
   assert.match(migration, /table_acl\.grantee <> ledger_table\.relowner/u);
   assert.match(migration, /REVOKE ALL PRIVILEGES ON TABLE public\.work_assistant_external_effect_evidence FROM %I/u);
   assert.match(migration, /REVOKE ALL PRIVILEGES ON TABLE public\.work_assistant_external_effect_evidence FROM PUBLIC/u);
-  assert.match(migration, /ALTER DEFAULT PRIVILEGES/u) === false;
+  assert.doesNotMatch(migration, /ALTER DEFAULT PRIVILEGES/u);
 });
