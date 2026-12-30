@@ -36,7 +36,7 @@ const expectedPolicy = {
   with_check: "(tenant_id = current_setting('app.tenant_id'::text, true))"
 };
 
-function createFakePool({ conflict = false, existingMutation, broadPolicy = false, commitLoss = false, unsafeOwner = false, badGrants = false, missingTrigger = false } = {}) {
+function createFakePool({ conflict = false, existingMutation, broadPolicy = false, commitLoss = false, unsafeOwner = false, ownerMembership = false, badGrants = false, badExtraGrants = false, schemaCreate = false, missingTrigger = false } = {}) {
   const state = { queries: [], connects: 0, inserts: 0, commits: 0, rollbacks: 0, row: null, commitLoss };
   const pool = {
     async connect() {
@@ -49,10 +49,12 @@ function createFakePool({ conflict = false, existingMutation, broadPolicy = fals
           if (text.includes("FROM pg_roles")) return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 };
           if (text.includes("FROM pg_class")) return { rows: [{
             relrowsecurity: true, relforcerowsecurity: true,
-            table_owner: unsafeOwner ? "runtime_role" : "migration_owner", current_role: "runtime_role"
+            table_owner: unsafeOwner ? "runtime_role" : "migration_owner", current_role: "runtime_role",
+            owner_role_member: ownerMembership
           }], rowCount: 1 };
           if (text.includes("has_table_privilege")) return { rows: [{
-            can_select:true, can_insert:true, can_update:false, can_delete:false, can_truncate:badGrants
+            can_select:true, can_insert:true, can_update:false, can_delete:false, can_truncate:badGrants,
+            can_reference:badExtraGrants, can_trigger:badExtraGrants, can_create_in_schema:schemaCreate
           }], rowCount:1 };
           if (text.includes("FROM pg_trigger")) return {
             rows: missingTrigger ? [] : [{ tgname:"work_assistant_external_effect_evidence_immutable", tgenabled:"O" }],
@@ -233,6 +235,26 @@ test("runtime role must not own the ledger table", async () => {
     await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /owned by the runtime role/u);
     assert.equal(fake.state.inserts, 0);
   } finally { await adapter.close(); }
+});
+
+test("runtime role cannot inherit table-owner membership", async () => {
+  const fake = createFakePool({ ownerMembership:true });
+  const adapter = adapterFor(fake);
+  try {
+    await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /owned by the runtime role/u);
+    assert.equal(fake.state.inserts, 0);
+  } finally { await adapter.close(); }
+});
+
+test("runtime role rejects REFERENCES, TRIGGER, and schema CREATE privileges", async () => {
+  for (const options of [{ badExtraGrants:true }, { schemaCreate:true }]) {
+    const fake = createFakePool(options);
+    const adapter = adapterFor(fake);
+    try {
+      await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /SELECT\/INSERT only/u);
+      assert.equal(fake.state.inserts, 0);
+    } finally { await adapter.close(); }
+  }
 });
 
 test("runtime role cannot mutate or truncate evidence records", async () => {

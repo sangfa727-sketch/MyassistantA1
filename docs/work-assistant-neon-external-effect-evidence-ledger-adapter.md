@@ -46,7 +46,7 @@ This PR does not execute SQL against Neon, alter the existing `a1_sessions` / `a
 
 - The evidence key is recomputed from tenant, execution, operation, source, and evidence IDs before persistence.
 - The database unique constraint is the cross-process race boundary; process-local locks are not used.
-- The adapter verifies its connected database role and the complete permissive RLS policy set before every append transaction.
+- The adapter verifies its connected database role, rejects direct or inherited table-owner membership, requires SELECT/INSERT only (no UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER), rejects public-schema CREATE privilege, and checks the complete permissive RLS policy set before every append transaction.
 - The application-supplied trusted scope callback is a required trust boundary. PostgreSQL custom GUC RLS is not a substitute for authenticating the caller; the adapter must remain server-only and the DB role must not be exposed to clients.
 - Append-only trigger protection does not prevent a database owner/superuser from altering the schema or disabling triggers. Restrict ownership and administrative credentials operationally.
 - The adapter stores signed observation and provenance data; it does not re-verify Ed25519 signatures. Only pass it results from the existing authenticated evidence adapter.
