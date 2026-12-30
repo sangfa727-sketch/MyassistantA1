@@ -91,6 +91,17 @@ test("validates persisted result bindings and rejects adapter lies", async () =>
   await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter,command()),/binding/);
 });
 
+test("rejects persisted observation tampering even when outer record bindings match", async () => {
+  const adapter = {version:1,async appendExternalEffectEvidence(request) {
+    const record = storedRecord(request);
+    record.observation = {...request.observation,status:"completed"};
+    return {version:1,status:"appended",evidenceKey:request.evidenceKey,
+      tenantId:request.tenantId,executionId:request.executionId,operationId:request.operationId,
+      evidenceId:request.evidenceId,record};
+  }};
+  await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter,command()),/persisted observation does not match/);
+});
+
 test("propagates ambiguous adapter errors and never retries", async () => {
   let calls = 0;
   const adapter = {version:1,async appendExternalEffectEvidence(){calls++;throw new Error("connection lost");}};
