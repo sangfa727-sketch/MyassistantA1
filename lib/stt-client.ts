@@ -19,6 +19,7 @@ import {
   downloadPercent,
   nextSttState,
   transcriptText,
+  deriveModelStatus,
   STT_MESSAGES,
   type SttEvent,
   type SttState,
@@ -203,6 +204,7 @@ export function useBurmeseStt(options: {
     if (readyRef.current && workerRef.current) return;
     move("downloading");
     setProgress(0);
+    void requestPersistentStorage();
     const [wasm, modelGz, vadGz, paraGz] = await Promise.all([
       fetchWasm(),
       fetchAsset(MODEL_URL, (p) => setProgress(p)),
@@ -308,4 +310,109 @@ export function useBurmeseStt(options: {
     hasNumbers: detectNumbers(partialText).hasNumbers,
     toggle,
   };
+}
+
+
+// --- On-device model manager ---
+// The model lives in Cache Storage on the device. Browsers may evict
+// Cache Storage under storage pressure unless the origin is granted
+// persistent storage, so we request it on download and report the
+// honest result in the UI.
+
+export interface SttModelStatus {
+  status: "ready" | "not-downloaded" | "incomplete";
+  totalBytes: number;
+  missing: string[];
+  corrupt: string[];
+  persistent: boolean | null; // null = browser does not expose it
+  usageBytes: number | null;
+  quotaBytes: number | null;
+}
+
+const ASSET_URLS: Record<string, string[]> = {
+  engine: [WASM_RELAXED, WASM_PLAIN],
+  model: [MODEL_URL],
+  vad: [VAD_URL],
+  para: [PARA_URL],
+};
+
+export async function requestPersistentStorage(): Promise<boolean | null> {
+  try {
+    if (!navigator.storage?.persist) return null;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch { return null; }
+}
+
+async function storageInfo(): Promise<{ persistent: boolean | null; usageBytes: number | null; quotaBytes: number | null }> {
+  let persistent: boolean | null = null, usageBytes: number | null = null, quotaBytes: number | null = null;
+  try { if (navigator.storage?.persisted) persistent = await navigator.storage.persisted(); } catch { /* keep null */ }
+  try {
+    const est = await navigator.storage?.estimate?.();
+    if (est) { usageBytes = est.usage ?? null; quotaBytes = est.quota ?? null; }
+  } catch { /* keep null */ }
+  return { persistent, usageBytes, quotaBytes };
+}
+
+// Integrity check: measure every cached asset. Missing or implausibly
+// small assets report "incomplete" so the UI can offer a re-download
+// instead of the mic failing silently later.
+export async function getSttModelStatus(): Promise<SttModelStatus> {
+  const measured: { id: string; bytes: number | null }[] = [];
+  let cache: Cache | null = null;
+  try { cache = await caches.open(CACHE_NAME); } catch { cache = null; }
+  for (const [id, urls] of Object.entries(ASSET_URLS)) {
+    let bytes: number | null = null;
+    if (cache) {
+      for (const url of urls) {
+        const hit = await cache.match(url).catch(() => undefined);
+        if (hit) { bytes = (await hit.blob()).size; break; }
+      }
+    }
+    measured.push({ id, bytes });
+  }
+  const derived = deriveModelStatus(measured);
+  return { ...derived, ...(await storageInfo()) };
+}
+
+// Pre-download everything into Cache Storage (no mic needed) and ask the
+// browser to keep it permanently. Progress is driven by the model file.
+export async function downloadSttModel(onProgress?: (percent: number | null) => void): Promise<SttModelStatus> {
+  await requestPersistentStorage();
+  await Promise.all([
+    fetchWasm(),
+    fetchAsset(MODEL_URL, onProgress),
+    fetchAsset(VAD_URL),
+    fetchAsset(PARA_URL).catch(() => null),
+  ]);
+  const status = await getSttModelStatus();
+  if (status.status !== "ready") throw new Error("incomplete download");
+  return status;
+}
+
+export async function clearSttModel(): Promise<SttModelStatus> {
+  try { await caches.delete(CACHE_NAME); } catch { /* already gone */ }
+  return getSttModelStatus();
+}
+
+export function useSttModelManager() {
+  const [status, setStatus] = useState<SttModelStatus | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    try { setStatus(await getSttModelStatus()); } catch { /* keep previous */ }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const download = useCallback(async () => {
+    setError(""); setDownloading(true); setProgress(0);
+    try { setStatus(await downloadSttModel((p) => setProgress(p))); }
+    catch { setError("failed"); await refresh(); }
+    finally { setDownloading(false); setProgress(null); }
+  }, [refresh]);
+  const clear = useCallback(async () => {
+    setError("");
+    try { setStatus(await clearSttModel()); } catch { await refresh(); }
+  }, [refresh]);
+  return { status, downloading, progress, error, download, clear, refresh };
 }
