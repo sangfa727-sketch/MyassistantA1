@@ -25,7 +25,24 @@ CREATE TABLE public.work_assistant_external_effect_evidence (
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (tenant_id, evidence_key),
   CHECK (checked_at >= observed_at),
-  CHECK (authentication_verified_at >= checked_at)
+  CHECK (authentication_verified_at >= checked_at),
+  CHECK (observation->>'version' = '1'),
+  CHECK (observation->>'tenantId' = tenant_id),
+  CHECK (observation->>'executionId' = execution_id),
+  CHECK (observation->>'actorId' = actor_id),
+  CHECK (observation->>'operationId' = operation_id),
+  CHECK (observation->>'idempotencyKey' = idempotency_key),
+  CHECK (observation->>'payloadDigest' = payload_digest),
+  CHECK (observation->>'evidenceId' = evidence_id),
+  CHECK (observation->>'sourceId' = source_id),
+  CHECK (observation->>'status' = status),
+  CHECK ((observation->>'observedAt')::timestamptz = observed_at),
+  CHECK ((observation->>'checkedAt')::timestamptz = checked_at),
+  CHECK (authentication->>'algorithm' = authentication_algorithm),
+  CHECK (authentication->>'sourceId' = authentication_source_id),
+  CHECK (authentication->>'keyId' = authentication_key_id),
+  CHECK (authentication->>'payloadSha256' = authentication_payload_sha256),
+  CHECK ((authentication->>'verifiedAt')::timestamptz = authentication_verified_at)
 );
 
 CREATE INDEX work_assistant_external_effect_evidence_execution_idx
