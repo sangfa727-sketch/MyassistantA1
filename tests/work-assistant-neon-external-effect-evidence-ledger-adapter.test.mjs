@@ -52,7 +52,7 @@ function createFakePool({ conflict = false, existingMutation, broadPolicy = fals
             table_owner: unsafeOwner ? "runtime_role" : "migration_owner", current_role: "runtime_role"
           }], rowCount: 1 };
           if (text.includes("has_table_privilege")) return { rows: [{
-            can_select:true, can_insert:true, can_update:false, can_delete:false, can_truncate:!badGrants
+            can_select:true, can_insert:true, can_update:false, can_delete:false, can_truncate:badGrants
           }], rowCount:1 };
           if (text.includes("FROM pg_trigger")) return {
             rows: missingTrigger ? [] : [{ tgname:"work_assistant_external_effect_evidence_immutable", tgenabled:"O" }],
