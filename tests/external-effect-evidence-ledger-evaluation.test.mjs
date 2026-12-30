@@ -39,6 +39,7 @@ function inMemoryLedger() {
   const records = new Map();
   let calls = 0;
   return {
+    version: 1,
     get calls() { return calls; },
     get size() { return records.size; },
     async appendExternalEffectEvidence(request) {
