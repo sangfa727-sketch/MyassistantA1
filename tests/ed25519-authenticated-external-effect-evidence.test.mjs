@@ -173,6 +173,12 @@ test("authenticated adapter composes with recovery port and persists only verifi
   assert.equal(providerCalls,1);
   assert.equal(persistenceCalls,1);
   assert.equal(result.recovery.status,"recovered");
+  assert.equal(result.authentication.algorithm,"Ed25519");
+  assert.equal(result.authentication.sourceId,sourceId);
+  assert.equal(result.authentication.keyId,keyId);
+  assert.equal(result.authentication.payloadSha256.length,64);
+  assert.equal(result.authentication.verifiedAt,now);
+  assert.equal(Object.isFrozen(result.authentication),true);
 });
 
 test("authenticated adapter never persists for signed accepted/completed/unknown outcomes", async () => {
@@ -244,4 +250,29 @@ test("validates every trusted-key array slot without invoking accessors", () => 
     version:1,providerAdapter,trustedKeys:hostile
   }),/accessor/);
   assert.equal(getterCalls,0);
+});
+
+
+test("invalid provider signature never reaches durable recovery persistence", async () => {
+  const record = expiredRecord();
+  let persistenceCalls = 0;
+  const providerAdapter = {
+    version:1,
+    async readSignedObservation(request) {
+      const envelope = signedEnvelope(request);
+      return {...envelope,signature:"A".repeat(86)};
+    }
+  };
+  const authenticated = createEd25519AuthenticatedExternalEffectEvidenceAdapter({
+    version:1,providerAdapter,trustedKeys
+  });
+  const persistenceAdapter = {
+    version:1,
+    async transitionExecution() { persistenceCalls += 1; throw new Error("must not persist"); }
+  };
+  await assert.rejects(coordinateTaskExecutionRecoveryFromEvidenceAdapter({
+    version:1,record,now,externalOperationId:"provider-operation-1",
+    evidenceAdapter:authenticated,persistenceAdapter
+  }),/signature verification failed/);
+  assert.equal(persistenceCalls,0);
 });
