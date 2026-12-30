@@ -70,10 +70,12 @@ outside `db/migrations` and is not run by application startup or CI.
 Run it only after the ledger migration has been separately approved and applied
 to the intended development branch. The script creates or validates the
 dedicated `a1_work_assistant_evidence_runtime` login role, rejects unsafe role
-attributes or any role memberships, confirms the ledger table is owned by
-another role and has forced RLS, then grants schema USAGE and table SELECT/INSERT
-only. It revokes that role's existing table ACL first and fails closed if the
-resulting effective privileges are broader than SELECT/INSERT.
+attributes and role memberships in either direction (including other roles
+being able to `SET ROLE` to the runtime identity), confirms the ledger table
+is owned by another role and has forced RLS, then grants database CONNECT,
+schema USAGE, and table SELECT/INSERT only. It revokes that role's existing
+table ACL first and fails closed if the resulting effective privileges are
+broader than SELECT/INSERT.
 
 The script does not set or rotate a password. A DBA must configure the login
 credential using the approved Neon/secret-management workflow and store the
