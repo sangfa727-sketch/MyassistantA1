@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   nextSttState, downloadPercent, wordsToText, createTranscript,
-  applySttEvent, transcriptText, mergeTranscript, detectNumbers,
+  applySttEvent, transcriptText, mergeTranscript, detectNumbers, deriveModelStatus, formatBytes, STT_ASSETS,
 } from "../lib/stt-core.mjs";
 
 test("state machine only allows real transitions", () => {
@@ -61,4 +61,31 @@ test("number detection catches digits and Burmese number words", () => {
   assert.equal(detectNumbers("မင်္ဂလာပါ").hasNumbers, false);
   assert.equal(detectNumbers("").hasNumbers, false);
   assert.ok(detectNumbers("၅ သိန်း").matches.includes("သိန်း"));
+});
+
+test("model status derives ready / not-downloaded / incomplete", () => {
+  const full = STT_ASSETS.map((a) => ({ id: a.id, bytes: a.expectedBytes }));
+  const ready = deriveModelStatus(full);
+  assert.equal(ready.status, "ready");
+  assert.ok(ready.totalBytes > 35000000);
+  assert.equal(deriveModelStatus([]).status, "not-downloaded");
+  assert.equal(deriveModelStatus(STT_ASSETS.map((a) => ({ id: a.id, bytes: null }))).status, "not-downloaded");
+  // model missing but engine present -> incomplete, named in missing
+  const partial = deriveModelStatus([{ id: "engine", bytes: 881201 }]);
+  assert.equal(partial.status, "incomplete");
+  assert.ok(partial.missing.includes("model"));
+  // truncated/corrupt model in cache -> incomplete, named in corrupt
+  const corrupt = deriveModelStatus(full.map((a) => a.id === "model" ? { ...a, bytes: 12345 } : a));
+  assert.equal(corrupt.status, "incomplete");
+  assert.deepEqual(corrupt.corrupt, ["model"]);
+  // optional paragraph asset missing still counts ready
+  assert.equal(deriveModelStatus(full.filter((a) => a.id !== "para")).status, "ready");
+});
+
+test("byte formatting for the model manager", () => {
+  assert.equal(formatBytes(35838550), "34.2 MB");
+  assert.equal(formatBytes(881201), "861 KB");
+  assert.equal(formatBytes(0), "0 B");
+  assert.equal(formatBytes(null), "—");
+  assert.equal(formatBytes(2 * 1024 * 1024 * 1024), "2.00 GB");
 });

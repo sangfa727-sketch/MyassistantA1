@@ -15,3 +15,8 @@ export declare function transcriptText(transcript: SttTranscript, options?: { pa
 export declare function mergeTranscript(existing: string, recognized: string): string;
 export declare function detectNumbers(text: string): { hasNumbers: boolean; matches: string[] };
 export declare const STT_MESSAGES: Readonly<Record<string, string>>;
+export interface SttAssetSpec { id: string; label: string; expectedBytes: number; minBytes: number; required: boolean }
+export declare const STT_ASSETS: readonly SttAssetSpec[];
+export declare function formatBytes(bytes: number): string;
+export declare function deriveModelStatus(assets: { id: string; bytes: number | null }[]): { status: "ready" | "not-downloaded" | "incomplete"; totalBytes: number; missing: string[]; corrupt: string[] };
+export declare const STT_MODEL_MESSAGES: Readonly<Record<string, string>>;

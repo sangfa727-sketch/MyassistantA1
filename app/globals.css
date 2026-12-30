@@ -1236,3 +1236,21 @@ html[data-theme="light"] .hr-status button.active.absent{color:#dc2626}
 .stt-progress{flex:0 0 90px;height:6px;border-radius:999px;background:rgba(127,140,180,.25);overflow:hidden}
 .stt-progress i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#5364ed,#7c3aed);transition:width .25s ease}
 .stt-warn{border-color:rgba(245,176,65,.45);color:#f5c877}
+
+/* STT model manager (Me tab) */
+.stt-model-card{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.stt-model-head{display:flex;align-items:center;gap:11px}
+.stt-model-head>span{width:32px;height:32px;display:grid;place-items:center;border-radius:11px;background:var(--surface-2);flex:0 0 auto}
+.stt-model-head div{display:flex;flex-direction:column;flex:1;min-width:0}
+.stt-model-head strong{font-size:12px;color:var(--text)}
+.stt-model-head small{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.5}
+.stt-model-badge{font-size:9px;color:var(--muted);flex:0 0 auto}
+.stt-model-badge.on{color:#34d399}
+.stt-model-progress{display:flex;width:100%;margin-top:12px}
+.stt-model-meta{margin:10px 0 0;font-size:10px;color:var(--muted);line-height:1.6}
+.stt-model-error{margin:10px 0 0;font-size:11px;color:#f87171;line-height:1.5}
+.stt-model-actions{display:flex;gap:8px;margin-top:12px}
+.stt-model-actions button{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
+.stt-model-actions button:disabled{opacity:.55;cursor:default}
+.stt-model-actions .stt-model-primary{border:0;background:linear-gradient(135deg,#5364ed,#7c3aed);color:#fff}
+.stt-model-actions .stt-model-danger{color:#f87171}
