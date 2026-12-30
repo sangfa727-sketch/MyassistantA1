@@ -8,6 +8,8 @@ import type { WidgetVariant } from "../components/A1RobotWidget";
 const A1RobotWidget = dynamic(() => import("../components/A1RobotWidget"), { ssr: false });
 import { clearMemory, loadMemory, saveMemory, type A1Memory } from "../lib/a1-memory";
 import { createChatRequestBody } from "../lib/chat-request.mjs";
+import { useBurmeseStt } from "../lib/stt-client";
+import { mergeTranscript, detectNumbers, STT_MESSAGES } from "../lib/stt-core.mjs";
 import { readBrowserValue, writeBrowserValue, removeBrowserValue } from "../lib/browser-storage.mjs";
 import type { NoteTopBarActions } from "../components/NoteWorkspace";
 const NoteWorkspace = dynamic(() => import("../components/NoteWorkspace"), { ssr: false });
@@ -26,7 +28,7 @@ const suggestions=["ဒီနေ့အတွက် အလုပ်အစီအ�
 export default function Home(){
  const [tab,setTab]=useState<Tab>("home");
  const [noteActions,setNoteActions]=useState<NoteTopBarActions|null>(null);
- const [messages,setMessages]=useState<Message[]>(starter),[input,setInput]=useState(""),[sessionId,setSessionId]=useState(""),[busy,setBusy]=useState(false),[listening,setListening]=useState(false),[speakingId,setSpeakingId]=useState<string|null>(null),[widgetVariant,setWidgetVariant]=useState<WidgetVariant>("robot"),[dark,setDark]=useState(true),[uiMode,setUiMode]=useState<UiMode>("current"),[a1Visible,setA1Visible]=useState(false);
+ const [messages,setMessages]=useState<Message[]>(starter),[input,setInput]=useState(""),[sessionId,setSessionId]=useState(""),[busy,setBusy]=useState(false),[speakingId,setSpeakingId]=useState<string|null>(null),[widgetVariant,setWidgetVariant]=useState<WidgetVariant>("robot"),[dark,setDark]=useState(true),[uiMode,setUiMode]=useState<UiMode>("current"),[a1Visible,setA1Visible]=useState(false);
  const [tasks,setTasks]=useState<Task[]>([]);
  const [a1SettingsOpen,setA1SettingsOpen]=useState(false);
  const [a1Personality,setA1Personality]=useState<"calm"|"friendly"|"pro">("friendly");
@@ -37,7 +39,13 @@ export default function Home(){
  const askPrompt=(title:string,value="")=>new Promise<string|null>(resolve=>setDialog({kind:"prompt",title,value,resolve}));
  const askConfirm=(title:string)=>new Promise<boolean>(resolve=>setDialog({kind:"confirm",title,value:"",resolve}));
  const showNotice=(title:string)=>setDialog({kind:"notice",title,value:"",resolve:()=>{}});
- const bottomRef=useRef<HTMLDivElement>(null),recognitionRef=useRef<any>(null),inputRef=useRef<HTMLTextAreaElement>(null);
+ const bottomRef=useRef<HTMLDivElement>(null),inputRef=useRef<HTMLTextAreaElement>(null),sttBaseRef=useRef("");
+ const [sttNumberHint,setSttNumberHint]=useState(false);
+ const stt=useBurmeseStt({
+  onPartial:(text)=>setInput(mergeTranscript(sttBaseRef.current,text)),
+  onFinal:(text)=>{setInput(mergeTranscript(sttBaseRef.current,text));setSttNumberHint(detectNumbers(text).hasNumbers);inputRef.current?.focus()},
+ });
+ function toggleStt(){if(stt.state==="idle"||stt.state==="error"){sttBaseRef.current=input;setSttNumberHint(false)}stt.toggle()}
 
  useEffect(()=>{const sid=readBrowserValue("a1-session-id");if(sid)setSessionId(sid);const s=readBrowserValue("a1-messages");if(s)try{setMessages(JSON.parse(s))}catch{};const v=readBrowserValue("a1-widget-variant");if(v==="glass"||v==="robot"||v==="owl")setWidgetVariant(v);let savedTasks:any[]=[];try{const parsed=JSON.parse(readBrowserValue("a1-tasks")||"[]");if(Array.isArray(parsed))savedTasks=parsed}catch{};setTasks(savedTasks.map((t:any)=>typeof t==="string"?{id:crypto.randomUUID(),title:t,done:false,createdAt:Date.now()}:t).filter((t:any)=>t&&typeof t.title==="string"));setMemory(loadMemory());setDark(readBrowserValue("a1-theme")!=="light");const mode=readBrowserValue("a1-ui-mode");if(mode==="glass"||mode==="current")setUiMode(mode);setA1Visible(true);const personality=readBrowserValue("a1-personality");if(personality==="calm"||personality==="friendly"||personality==="pro")setA1Personality(personality);setA1AutoAttention(readBrowserValue("a1-auto-attention")!=="false")},[]);
  useEffect(()=>{writeBrowserValue("a1-messages",JSON.stringify(messages));if(tab==="chat")bottomRef.current?.scrollIntoView({behavior:"smooth"})},[messages,busy,tab]);
@@ -63,15 +71,7 @@ export default function Home(){
  async function clearAllMemory(){if(!await askConfirm("A1 မှတ်ထားတဲ့ personal preferences တွေကို ဖျက်မလား?"))return;if(!clearMemory()){showNotice("Preference များကို browser storage မှ ဖျက်မရပါ။ Browser storage permission ကို စစ်ဆေးပါ။");return}setMemory({});showNotice("သိမ်းထားသော personal preferences များကို ဖျက်ပြီးပါပြီ။")}
  async function clearChat(){if(!await askConfirm("Conversation ကို ဖျက်မလား?"))return;setMessages(starter);setSessionId("");const historyCleared=removeBrowserValue("a1-messages");const sessionCleared=removeBrowserValue("a1-session-id");if(!historyCleared||!sessionCleared)showNotice("Conversation ကို ဒီမျက်နှာပြင်မှ ရှင်းလိုက်ပါပြီ။ သို့သော် browser storage က ဖျက်ခွင့်မပြုသဖြင့် ပြန်ဖွင့်လျှင် အဟောင်းအချို့ ပြန်ပေါ်နိုင်ပါတယ်။")}
  function focusAssistant(){setA1Visible(true);setTab("chat");setTimeout(()=>inputRef.current?.focus(),40);bottomRef.current?.scrollIntoView({behavior:"smooth"})}
- function startVoice(){
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){showNotice("ဒီ browser မှာ voice input မထောက်ပံ့သေးပါ။ Chrome/Edge ကို အသုံးပြုကြည့်ပါ။");return}
-  if(listening){recognitionRef.current?.stop();setListening(false);return}
-  const r=new SR();r.lang="my-MM";r.interimResults=true;r.continuous=false;r.onstart=()=>setListening(true);
-  r.onresult=(e:any)=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;setInput(t)};
-  r.onend=()=>setListening(false);r.onerror=()=>setListening(false);recognitionRef.current=r;r.start();
- }
- function speak(id:string,text:string){
+  function speak(id:string,text:string){
   if(!("speechSynthesis" in window))return;
   if(speakingId===id){speechSynthesis.cancel();setSpeakingId(null);return}
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="my-MM";u.onend=()=>setSpeakingId(null);u.onerror=()=>setSpeakingId(null);setSpeakingId(id);speechSynthesis.speak(u);
@@ -145,8 +145,8 @@ export default function Home(){
    <div className="a1-page-intro"><span className="eyebrow">MYASSISTANTA1 COMPANION</span><h1>A1 နဲ့အလုပ်စမယ်</h1><p>ဒီစာမျက်နှာက A1 ရဲ့ ကိုယ်ပိုင်နေရာပါ။ A1 ကို လှည့်ကြည့်၊ ထိတွေ့ပြီး စကားပြောနိုင်ပါတယ်။</p></div>
    <div className="a1-dedicated-stage">
     <div className="a1-dedicated-stage-head"><div><span className="eyebrow">A1 COMPANION</span><h2>Your AI companion</h2></div><button onClick={()=>setA1SettingsOpen(true)}>⚙ Settings</button></div>
-    <div className="a1-dedicated-robot"><A1RobotWidget embedded state={busy?"thinking":listening?"listening":speakingId?"speaking":"idle"} variant={widgetVariant} onVariantChange={v=>{setWidgetVariant(v);writeBrowserValue("a1-widget-variant",v)}} onOpen={focusAssistant} onVoice={startVoice} onSettings={()=>setA1SettingsOpen(true)}/></div>
-    <div className="a1-dedicated-actions"><button onClick={focusAssistant}>💬 Chat with A1</button><button onClick={startVoice}>🎙 Voice</button><button onClick={()=>setA1SettingsOpen(true)}>✨ Customize</button></div>
+    <div className="a1-dedicated-robot"><A1RobotWidget embedded state={busy?"thinking":stt.state==="listening"?"listening":speakingId?"speaking":"idle"} variant={widgetVariant} onVariantChange={v=>{setWidgetVariant(v);writeBrowserValue("a1-widget-variant",v)}} onOpen={focusAssistant} onVoice={toggleStt} onSettings={()=>setA1SettingsOpen(true)}/></div>
+    <div className="a1-dedicated-actions"><button onClick={focusAssistant}>💬 Chat with A1</button><button onClick={()=>{setTab("chat");toggleStt()}}>🎙 Voice</button><button onClick={()=>setA1SettingsOpen(true)}>✨ Customize</button></div>
    </div>
    <div className="a1-status-card"><span>●</span><div><strong>A1 is here</strong><small>In-app companion • independent from the phone-screen floating companion</small></div></div>
   </section>}
@@ -166,7 +166,9 @@ export default function Home(){
 
   <section className="composer-wrap">
    {tab==="chat"&&messages.length<=2&&<div className="suggestions">{suggestions.map(x=><button key={x} onClick={()=>sendMessage(x)}>{x}</button>)}</div>}
-   {tab==="chat"&&<div className="composer"><button className={listening?"round-btn active":"round-btn"} onClick={startVoice}>🎙</button><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}}} placeholder="A1 ကို မေးပါ..." rows={1} disabled={busy}/><button className="send-btn" disabled={!canSend} onClick={()=>sendMessage()}>➤</button></div>}
+   {tab==="chat"&&stt.state!=="idle"&&<div className="stt-status" role="status"><span>{stt.state==="error"?stt.error:stt.state==="downloading"?`${STT_MESSAGES.downloading}${stt.progress!==null?` ${stt.progress}%`:""}`:STT_MESSAGES[stt.state]}</span>{stt.state==="downloading"&&<span className="stt-progress"><i style={{width:`${stt.progress??0}%`}}/></span>}{stt.state==="error"&&<button onClick={toggleStt}>ပြန်ကြိုးစားပါ</button>}</div>}
+   {tab==="chat"&&sttNumberHint&&stt.state==="idle"&&<div className="stt-status stt-warn" role="status"><span>⚠️ {STT_MESSAGES.numberHint}</span><button onClick={()=>setSttNumberHint(false)}>ကောင်းပြီ</button></div>}
+   {tab==="chat"&&<div className="composer"><button className={stt.state==="listening"?"round-btn active":"round-btn"} onClick={toggleStt} aria-label="အသံနဲ့ရေးပါ" aria-pressed={stt.state==="listening"}>🎙</button><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}}} placeholder="A1 ကို မေးပါ..." rows={1} disabled={busy}/><button className="send-btn" disabled={!canSend} onClick={()=>sendMessage()}>➤</button></div>}
   </section>
 
   {dialog&&<div className="note-modal-backdrop" role="presentation" onClick={()=>{dialog.resolve(dialog.kind==="prompt"?null:false);setDialog(null)}}><div className="note-modal" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><strong>{dialog.title}</strong>{dialog.kind==="prompt"&&<input autoFocus value={dialog.value} onChange={e=>setDialog({...dialog,value:e.target.value})} onKeyDown={e=>{if(e.key==="Enter"){dialog.resolve(dialog.value);setDialog(null)}}} aria-label={dialog.title}/>}<div>{dialog.kind!=="notice"&&<button onClick={()=>{dialog.resolve(dialog.kind==="prompt"?null:false);setDialog(null)}}>မလုပ်တော့ပါ</button>}<button className="primary" onClick={()=>{dialog.resolve(dialog.kind==="prompt"?dialog.value:true);setDialog(null)}}>{dialog.kind==="notice"?"ကောင်းပြီ":"အတည်ပြုပါ"}</button></div></div></div>}
