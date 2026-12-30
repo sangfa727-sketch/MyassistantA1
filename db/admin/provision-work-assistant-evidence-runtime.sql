@@ -30,8 +30,13 @@ BEGIN
     RAISE EXCEPTION 'Evidence runtime role exists with unsafe role attributes; review it manually';
   END IF;
 
-  IF EXISTS (SELECT 1 FROM pg_auth_members WHERE member = runtime_oid) THEN
-    RAISE EXCEPTION 'Evidence runtime role has role memberships; remove and review them before provisioning';
+  -- Reject memberships in either direction: inherited privileges and the
+  -- ability for another role to SET ROLE to this runtime role are both unsafe.
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE member = runtime_oid OR roleid = runtime_oid
+  ) THEN
+    RAISE EXCEPTION 'Evidence runtime role participates in role memberships; review them manually';
   END IF;
 
   SELECT relowner, relrowsecurity, relforcerowsecurity
@@ -53,11 +58,16 @@ BEGIN
     'REVOKE ALL PRIVILEGES ON TABLE public.work_assistant_external_effect_evidence FROM %I',
     runtime_role
   );
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), runtime_role);
   EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', runtime_role);
   EXECUTE format(
     'GRANT SELECT, INSERT ON TABLE public.work_assistant_external_effect_evidence TO %I',
     runtime_role
   );
+
+  IF NOT has_database_privilege(runtime_oid, current_database(), 'CONNECT') THEN
+    RAISE EXCEPTION 'Evidence runtime role lacks database CONNECT';
+  END IF;
 
   IF NOT has_schema_privilege(runtime_oid, 'public', 'USAGE')
      OR has_schema_privilege(runtime_oid, 'public', 'CREATE') THEN
