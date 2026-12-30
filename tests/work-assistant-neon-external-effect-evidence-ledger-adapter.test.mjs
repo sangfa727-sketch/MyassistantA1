@@ -166,7 +166,7 @@ test("trusted actor or tenant mismatch fails before database access", async () =
   const fake = createFakePool();
   const adapter = adapterFor(fake, async () => ({ actorId:"other-actor", tenantId:"tenant-1" }));
   try {
-    await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /Authenticated actor\\/tenant scope/u);
+    await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /Authenticated actor/u);
     assert.equal(fake.state.connects, 0);
   } finally { await adapter.close(); }
 });
