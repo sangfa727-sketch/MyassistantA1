@@ -25,7 +25,7 @@ CREATE TABLE public.work_assistant_external_effect_evidence (
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (tenant_id, evidence_key),
   CHECK (checked_at >= observed_at),
-  CHECK (authentication_verified_at >= checked_at - interval '5 minutes')
+  CHECK (authentication_verified_at >= checked_at)
 );
 
 CREATE INDEX work_assistant_external_effect_evidence_execution_idx
