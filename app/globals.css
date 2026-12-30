@@ -1228,3 +1228,11 @@ html[data-theme="light"] .hr-status button.active.absent{color:#dc2626}
 @keyframes owl-doze{0%,100%{transform:rotate(-1deg) translateY(0) scale(1,1)}45%{transform:rotate(3.4deg) translateY(7px) scale(1.015,.982)}70%{transform:rotate(4.2deg) translateY(9px) scale(1.018,.978)}}
 @keyframes owl-stroll{0%,100%{transform:rotate(-3.4deg) translateY(0) scale(1.02,.97)}50%{transform:rotate(3.4deg) translateY(-9px) scale(.98,1.03)}}
 @keyframes owl-speak{0%,100%{transform:rotate(-2deg) translateY(0) scale(1,1)}50%{transform:rotate(2deg) translateY(-5px) scale(.992,1.02)}}
+
+/* Burmese offline STT status (tinyasr) */
+.stt-status{display:flex;align-items:center;gap:10px;margin:0 2px 8px;padding:9px 12px;border-radius:14px;background:var(--surface,#0f1729);border:1px solid var(--line,rgba(255,255,255,.1));color:var(--muted,#b9c3d9);font-size:12px;line-height:1.5}
+.stt-status span{flex:1}
+.stt-status button{flex:0 0 auto;border:0;border-radius:999px;padding:6px 12px;background:linear-gradient(135deg,#5364ed,#7c3aed);color:#fff;font-size:12px;cursor:pointer}
+.stt-progress{flex:0 0 90px;height:6px;border-radius:999px;background:rgba(127,140,180,.25);overflow:hidden}
+.stt-progress i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#5364ed,#7c3aed);transition:width .25s ease}
+.stt-warn{border-color:rgba(245,176,65,.45);color:#f5c877}
