@@ -76,5 +76,31 @@ CREATE POLICY work_assistant_external_effect_evidence_tenant_scope
   USING (tenant_id = current_setting('app.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 
-REVOKE ALL ON TABLE public.work_assistant_external_effect_evidence FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.work_assistant_reject_external_effect_evidence_mutation() FROM PUBLIC;
+-- A database owner's ALTER DEFAULT PRIVILEGES can attach grants to every new
+-- table. Remove every non-owner role grant inherited by this new table before
+-- the DBA explicitly grants SELECT/INSERT to the dedicated evidence runtime role.
+-- This deliberately avoids assuming a particular environment's role names.
+DO $$
+DECLARE
+  granted_role record;
+BEGIN
+  FOR granted_role IN
+    SELECT DISTINCT grantee_role.rolname
+    FROM pg_class AS ledger_table
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(ledger_table.relacl, acldefault('r', ledger_table.relowner))
+    ) AS table_acl
+    JOIN pg_roles AS grantee_role ON grantee_role.oid = table_acl.grantee
+    WHERE ledger_table.oid = 'public.work_assistant_external_effect_evidence'::regclass
+      AND table_acl.grantee <> ledger_table.relowner
+  LOOP
+    EXECUTE format(
+      'REVOKE ALL PRIVILEGES ON TABLE public.work_assistant_external_effect_evidence FROM %I',
+      granted_role.rolname
+    );
+  END LOOP;
+END;
+$$;
+
+REVOKE ALL PRIVILEGES ON TABLE public.work_assistant_external_effect_evidence FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON FUNCTION public.work_assistant_reject_external_effect_evidence_mutation() FROM PUBLIC;

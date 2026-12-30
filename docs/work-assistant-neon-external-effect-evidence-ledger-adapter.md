@@ -29,7 +29,9 @@ ON TABLE public.work_assistant_external_effect_evidence
 TO a1_work_assistant_evidence_runtime;
 ```
 
-Do not grant UPDATE, DELETE, TRUNCATE, ownership, superuser, or BYPASSRLS. The role name above is illustrative and must be replaced with the actual provisioned role. No role, password, grant, or connection string is created by this PR.
+Do not grant UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, ownership, superuser, or BYPASSRLS. The role name above is illustrative and must be replaced with the actual provisioned role. No role, password, grant, or connection string is created by this PR.
+
+The migration explicitly removes all non-owner table ACL grants from the new ledger table before any dedicated runtime grant is provisioned. This is required because database-level `ALTER DEFAULT PRIVILEGES` may automatically grant broad rights to roles such as an existing application runtime role. It does not modify those default privileges globally or alter grants on other tables.
 
 ## Migration and environment gates
 
