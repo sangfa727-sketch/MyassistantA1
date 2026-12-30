@@ -163,3 +163,18 @@ test("hostile evidence getters are rejected without invocation", async () => {
   assert.equal(invoked, false);
   assert.equal(adapter.calls, 0);
 });
+
+test("hostile execution record accessors are rejected without invocation", async () => {
+  const record = expiredRecord();
+  let invoked = false;
+  Object.defineProperty(record, "tenantId", {
+    enumerable:true, configurable:true, get() { invoked=true; throw new Error("getter"); }
+  });
+  const adapter = adapterFor(expiredRecord());
+  await assert.rejects(coordinateTaskExecutionRecoveryWithEvidence({
+    version:1, record, now, externalOperationId,
+    observation:observation(expiredRecord()), retryAt, persistenceAdapter:adapter
+  }));
+  assert.equal(invoked, false);
+  assert.equal(adapter.calls, 0);
+});
