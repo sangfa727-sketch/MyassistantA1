@@ -36,7 +36,7 @@ const expectedPolicy = {
   with_check: "(tenant_id = current_setting('app.tenant_id'::text, true))"
 };
 
-function createFakePool({ conflict = false, existingMutation, broadPolicy = false, commitLoss = false } = {}) {
+function createFakePool({ conflict = false, existingMutation, broadPolicy = false, commitLoss = false, unsafeOwner = false, badGrants = false, missingTrigger = false } = {}) {
   const state = { queries: [], connects: 0, inserts: 0, commits: 0, rollbacks: 0, row: null, commitLoss };
   const pool = {
     async connect() {
@@ -47,7 +47,17 @@ function createFakePool({ conflict = false, existingMutation, broadPolicy = fals
           state.queries.push({ sql: text, params });
           if (text.startsWith("BEGIN")) return { rows: [], rowCount: 0 };
           if (text.includes("FROM pg_roles")) return { rows: [{ rolsuper: false, rolbypassrls: false }], rowCount: 1 };
-          if (text.includes("FROM pg_class")) return { rows: [{ relrowsecurity: true, relforcerowsecurity: true }], rowCount: 1 };
+          if (text.includes("FROM pg_class")) return { rows: [{
+            relrowsecurity: true, relforcerowsecurity: true,
+            table_owner: unsafeOwner ? "runtime_role" : "migration_owner", current_role: "runtime_role"
+          }], rowCount: 1 };
+          if (text.includes("has_table_privilege")) return { rows: [{
+            can_select:true, can_insert:true, can_update:false, can_delete:false, can_truncate:!badGrants
+          }], rowCount:1 };
+          if (text.includes("FROM pg_trigger")) return {
+            rows: missingTrigger ? [] : [{ tgname:"work_assistant_external_effect_evidence_immutable", tgenabled:"O" }],
+            rowCount: missingTrigger ? 0 : 1
+          };
           if (text.includes("FROM pg_policies")) return {
             rows: broadPolicy ? [expectedPolicy, { ...expectedPolicy, policyname: "unsafe_broad_policy", qual: "true", with_check: "true" }] : [expectedPolicy],
             rowCount: broadPolicy ? 2 : 1
@@ -212,6 +222,33 @@ test("adapter requires a trusted scope resolver and rejects unsafe runtime role"
   const adapter = adapterFor(fake);
   try {
     await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /superuser or BYPASSRLS/u);
+    assert.equal(fake.state.inserts, 0);
+  } finally { await adapter.close(); }
+});
+
+test("runtime role must not own the ledger table", async () => {
+  const fake = createFakePool({ unsafeOwner:true });
+  const adapter = adapterFor(fake);
+  try {
+    await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /owned by the runtime role/u);
+    assert.equal(fake.state.inserts, 0);
+  } finally { await adapter.close(); }
+});
+
+test("runtime role cannot mutate or truncate evidence records", async () => {
+  const fake = createFakePool({ badGrants:true });
+  const adapter = adapterFor(fake);
+  try {
+    await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /SELECT\/INSERT only/u);
+    assert.equal(fake.state.inserts, 0);
+  } finally { await adapter.close(); }
+});
+
+test("disabled or missing append-only trigger blocks the write", async () => {
+  const fake = createFakePool({ missingTrigger:true });
+  const adapter = adapterFor(fake);
+  try {
+    await assert.rejects(appendAuthenticatedExternalEffectEvidence(adapter, command()), /append-only mutation trigger/u);
     assert.equal(fake.state.inserts, 0);
   } finally { await adapter.close(); }
 });
