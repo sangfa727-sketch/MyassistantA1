@@ -47,6 +47,7 @@ function adapterFor(overrides = {}) {
 function persistenceAdapter() {
   let calls = 0;
   return {
+    version:1,
     get calls(){ return calls; },
     async transitionExecution(request) {
       calls += 1;
