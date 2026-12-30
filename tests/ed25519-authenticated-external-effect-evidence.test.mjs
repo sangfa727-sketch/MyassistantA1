@@ -222,3 +222,26 @@ test("rejects hostile envelope accessors and invalid trusted key configuration",
     trustedKeys:[{...trustedKeys[0],algorithm:"RS256"}]
   }),/must be Ed25519/);
 });
+
+
+test("validates every trusted-key array slot without invoking accessors", () => {
+  const providerAdapter = {version:1,async readSignedObservation(){}};
+  const secondKey = {...trustedKeys[0],keyId:"provider-a-2026-02"};
+  const adapter = createEd25519AuthenticatedExternalEffectEvidenceAdapter({
+    version:1,providerAdapter,trustedKeys:[trustedKeys[0],secondKey]
+  });
+  assert.equal(adapter.version,1);
+  const sparse = [];
+  sparse.length = 1;
+  assert.throws(() => createEd25519AuthenticatedExternalEffectEvidenceAdapter({
+    version:1,providerAdapter,trustedKeys:sparse
+  }),/sparse entry/);
+  let getterCalls = 0;
+  const hostile = [];
+  Object.defineProperty(hostile,"0",{enumerable:true,get(){getterCalls++;return trustedKeys[0];}});
+  hostile.length = 1;
+  assert.throws(() => createEd25519AuthenticatedExternalEffectEvidenceAdapter({
+    version:1,providerAdapter,trustedKeys:hostile
+  }),/accessor/);
+  assert.equal(getterCalls,0);
+});
