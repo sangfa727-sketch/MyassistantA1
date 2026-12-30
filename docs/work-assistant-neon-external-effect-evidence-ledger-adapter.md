@@ -60,3 +60,28 @@ This PR does not execute SQL against Neon, alter the existing `a1_sessions` / `a
 The unit suite covers append, exact duplicate, altered persisted provenance, trusted actor/tenant mismatch, broad permissive RLS rejection, unsafe DB role rejection, and ambiguous COMMIT response without automatic retry.
 
 The suite uses a fake PostgreSQL pool. It does not replace live PostgreSQL integration tests or prove Neon transaction behavior, grants, RLS enforcement, or concurrent cross-process uniqueness.
+
+## Manual DBA runtime-role provisioning
+
+A reviewed DBA-only script is available at
+`db/admin/provision-work-assistant-evidence-runtime.sql`. It is deliberately
+outside `db/migrations` and is not run by application startup or CI.
+
+Run it only after the ledger migration has been separately approved and applied
+to the intended development branch. The script creates or validates the
+dedicated `a1_work_assistant_evidence_runtime` login role, rejects unsafe role
+attributes or any role memberships, confirms the ledger table is owned by
+another role and has forced RLS, then grants schema USAGE and table SELECT/INSERT
+only. It revokes that role's existing table ACL first and fails closed if the
+resulting effective privileges are broader than SELECT/INSERT.
+
+The script does not set or rotate a password. A DBA must configure the login
+credential using the approved Neon/secret-management workflow and store the
+connection string only in the server-side secret store used for
+`A1_EXTERNAL_EFFECT_EVIDENCE_DATABASE_URL`. Do not commit credentials, expose
+the URL to clients, or reuse the broad `a1_fx_runtime_dev` role.
+
+This provisioning script is not permission to apply the migration or create a
+role in Neon. The exact target branch, migration, and any role/grant execution
+still require separate explicit approval. Live PostgreSQL/Neon verification
+remains mandatory after provisioning.
