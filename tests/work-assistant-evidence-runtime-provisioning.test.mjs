@@ -7,7 +7,7 @@ const provisioning = readFileSync(new URL("../db/admin/provision-work-assistant-
 test("DBA provisioning is manual and creates a dedicated least-privilege runtime role", () => {
   assert.match(provisioning, /CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/u);
   assert.match(provisioning, /SELECT datdba INTO STRICT database_owner_oid[\s\S]*FROM pg_database/u);
-  assert.match(provisioning, /count\(\)[\s\S]*FROM pg_auth_members[\s\S]*member = runtime_oid OR roleid = runtime_oid/u);
+  assert.match(provisioning, /count\(\*\)[\s\S]*FROM pg_auth_members[\s\S]*member = runtime_oid OR roleid = runtime_oid/u);
   assert.match(provisioning, /member = database_owner_oid[\s\S]*roleid = runtime_oid[\s\S]*admin_option[\s\S]*NOT inherit_option[\s\S]*NOT set_option/u);
   assert.match(provisioning, /pg_has_role\(database_owner_oid, runtime_oid, 'USAGE'\)/u);
   assert.match(provisioning, /pg_has_role\(database_owner_oid, runtime_oid, 'SET'\)/u);
