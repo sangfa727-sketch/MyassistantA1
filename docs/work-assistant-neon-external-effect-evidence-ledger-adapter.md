@@ -69,13 +69,18 @@ outside `db/migrations` and is not run by application startup or CI.
 
 Run it only after the ledger migration has been separately approved and applied
 to the intended development branch. The script creates or validates the
-dedicated `a1_work_assistant_evidence_runtime` login role, rejects unsafe role
-attributes and role memberships in either direction (including other roles
-being able to `SET ROLE` to the runtime identity), confirms the ledger table
-is owned by another role and has forced RLS, then grants database CONNECT,
-schema USAGE, and table SELECT/INSERT only. It revokes that role's existing
-table ACL first and fails closed if the resulting effective privileges are
-broader than SELECT/INSERT.
+dedicated `a1_work_assistant_evidence_runtime` login role and rejects unsafe
+role attributes. Neon automatically creates one managed membership edge in
+which the current database owner is a member of the new runtime role with
+`ADMIN OPTION`; the script accepts only that exact edge, and only when the
+owner has neither inherited runtime privileges nor `SET ROLE` capability.
+Every other inbound or outbound membership fails closed. This treats the
+database owner as a trusted DBA boundary; that owner can administer grants
+and must never be used as the application connection identity. The script
+confirms the ledger table is owned by another role and has forced RLS, then
+grants database CONNECT, schema USAGE, and table SELECT/INSERT only. It
+revokes that role's existing table ACL first and fails closed if the resulting
+effective privileges are broader than SELECT/INSERT.
 
 The script does not set or rotate a password. A DBA must configure the login
 credential using the approved Neon/secret-management workflow and store the
