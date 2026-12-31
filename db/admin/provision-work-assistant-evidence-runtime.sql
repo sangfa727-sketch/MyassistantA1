@@ -31,13 +31,32 @@ BEGIN
     RAISE EXCEPTION 'Evidence runtime role exists with unsafe role attributes; review it manually';
   END IF;
 
-  -- Reject memberships in either direction: inherited privileges and the
-  -- ability for another role to SET ROLE to this runtime role are both unsafe.
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members
+  -- Neon automatically grants the current database owner an administrative
+  -- membership on newly created roles. Accept only that exact managed edge:
+  -- owner has ADMIN OPTION but cannot inherit or SET ROLE to the runtime.
+  -- Reject every other inbound or outbound membership.
+  SELECT datdba INTO STRICT database_owner_oid
+  FROM pg_database
+  WHERE datname = current_database();
+
+  IF (
+    SELECT count(*)
+    FROM pg_auth_members
     WHERE member = runtime_oid OR roleid = runtime_oid
-  ) THEN
-    RAISE EXCEPTION 'Evidence runtime role participates in role memberships; review them manually';
+  ) <> 1
+  OR NOT EXISTS (
+    SELECT 1
+    FROM pg_auth_members
+    WHERE member = database_owner_oid
+      AND roleid = runtime_oid
+      AND admin_option
+      AND NOT inherit_option
+      AND NOT set_option
+  )
+  OR pg_has_role(database_owner_oid, runtime_oid, 'USAGE')
+  OR pg_has_role(database_owner_oid, runtime_oid, 'SET')
+  THEN
+    RAISE EXCEPTION 'Evidence runtime role has unexpected membership or owner privilege inheritance; review manually';
   END IF;
 
   SELECT relowner, relrowsecurity, relforcerowsecurity
