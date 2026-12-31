@@ -8,6 +8,7 @@ DECLARE
   runtime_role constant text := 'a1_work_assistant_evidence_runtime';
   runtime_oid oid;
   ledger_owner oid;
+  database_owner_oid oid;
   ledger_rls boolean;
   ledger_force_rls boolean;
 BEGIN
