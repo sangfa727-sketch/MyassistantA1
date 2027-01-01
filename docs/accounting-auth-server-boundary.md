@@ -1,6 +1,6 @@
 # Accounting Authentication Server Boundary
 
-Status: implementation contract only. No authentication service has been enabled, no package has been installed, and no database schema or data has been changed.
+Status: implementation contract; Neon Managed Better Auth is provisioned on the Development branch `a1-fx-reservation-dev` (project `tiny-dream-67171265`, branch `br-hidden-hall-b42clsp6`, database `neondb`). The application SDK is not integrated: `@neon/auth` is absent from `package.json` and the lockfile. No Accounting membership schema, journal write API, or Production Auth configuration has been enabled.
 
 ## 1. Current verified application boundary
 
@@ -68,15 +68,15 @@ Do not infer permissions from display role names. Membership must be scoped to a
 
 ## 6. Delivery sequence
 
-1. Verify the selected development branch and current Neon Auth status (read-only).
-2. Enable Managed Better Auth on a disposable development branch only after branch selection and explicit approval; do not enable it on production as part of this code task.
-3. Integrate SDK and sign-up/sign-in/session endpoints without changing the anonymous chat flow.
-4. Add a development-only test identity and prove sign-up, sign-in, sign-out, expired-session rejection, and server-side `getSession()`.
+1. The Development Neon Auth service has already been provisioned on the exact branch stated above; re-read its current settings before any config change.
+2. Select and document a server runtime; GitHub Pages static export cannot execute Auth Route Handlers or server-side identity resolution.
+3. Integrate the pinned SDK and sign-up/sign-in/session endpoints without changing the anonymous chat flow.
+4. Add a Development-only test identity and prove sign-up, sign-in, sign-out, expired-session rejection, and server-side `getSession()`.
 5. Design and review A1 tenant/book membership schema separately; do not query guessed table names or inspect internal `neon_auth` tables as an authorization substitute.
 6. Implement the trusted membership loader and route guard with unit tests.
 7. Implement the dedicated Accounting Neon transaction runner and persistence migration on a disposable branch; test PostgreSQL concurrency, idempotency, transaction rollback, append-only behavior, and restart replay.
-8. Keep production journal writes disabled until every gate above passes and the exact production migration has passed read-only preflight and received explicit approval.
+8. Keep Production journal writes disabled until every gate above passes and the exact Production migration has passed read-only preflight and received explicit approval.
 
 ## 7. Explicit non-goals
 
-This plan does not enable Neon Auth, add users, configure SMTP/OAuth, change chat authentication, create authorization tables, create journal tables, run migrations, or enable Accounting writes. Production schema/data remains untouched.
+This plan does not change Neon Auth settings, add users, configure SMTP/OAuth, change chat authentication, create authorization tables, create journal tables, run migrations, or enable Accounting writes. Production schema/data and Production Auth remain untouched.
