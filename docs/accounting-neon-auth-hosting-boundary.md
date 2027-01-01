@@ -11,7 +11,7 @@ Architecture gate discovered during the Neon Auth SDK integration preflight. No 
 - GitHub Pages serves the exported static site. It does not execute Next.js Route Handlers, middleware, or server components at request time.
 - The current CI runs `npm ci`, unit tests, and `next build`; it does not establish a production Node.js API host.
 - The existing `resolveAccountingJournalAuthorization` contract expects a trusted server-side session reader and a trusted server-side membership loader. It intentionally rejects client-supplied identity or membership.
-- The Neon Auth development branch `a1-neon-persistence` is ready and has Managed Better Auth enabled. Its current configuration has email/password sign-up enabled, localhost allowed, and no explicit trusted origins. This is development-only configuration; do not copy it to production.
+- Neon Managed Better Auth is provisioned on Development project `tiny-dream-67171265`, branch `br-hidden-hall-b42clsp6` (`a1-fx-reservation-dev`), database `neondb`. This is a service-level provision only: the current `main` branch has no `@neon/auth` dependency or application Auth routes. Previously observed settings included email/password sign-up enabled, localhost allowed, and no explicit trusted origins; re-read live settings before relying on them or changing them. This is Development-only configuration; do not copy it to Production.
 - The Neon Auth base URL and cookie secret are runtime configuration. Do not commit either secret or a generated cookie secret to Git.
 
 ## Consequence
